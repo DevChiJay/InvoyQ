@@ -1,11 +1,15 @@
-from pydantic import BaseModel
+from datetime import date
+from pydantic import BaseModel, model_validator
 import os
 from dotenv import load_dotenv
 
 # Load environment variables from .env file
 load_dotenv()
 
+_FRONTEND_URL = os.getenv("FRONTEND_URL", "http://localhost:3000")
+
 class Settings(BaseModel):
+    ENV: str = os.getenv("ENV", "development")
     SECRET_KEY: str = os.getenv("SECRET_KEY", "dev-secret-key")
     ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 30
@@ -28,10 +32,25 @@ class Settings(BaseModel):
         int(os.environ["PRO_EXTRACTIONS_PER_MONTH"]) if os.getenv("PRO_EXTRACTIONS_PER_MONTH") else None
     )
 
-    # Payments. The payment endpoints are not connected yet; the UI offers "contact us" until this is true.
-    PAYMENTS_ENABLED: bool = os.getenv("PAYMENTS_ENABLED", "false").lower() == "true"
-    PAYSTACK_SECRET_KEY: str | None = os.getenv("PAYSTACK_SECRET_KEY")
+    # Payments. PAYMENTS_ENABLED=false in the environment forces payments off; otherwise the value is
+    # derived below and is true only when both PAYSTACK_SECRET_KEY and PAYSTACK_PLAN_CODE_NGN are set.
+    PAYMENTS_ENABLED: bool = os.getenv("PAYMENTS_ENABLED", "true").lower() != "false"
+    PAYSTACK_SECRET_KEY: str | None = os.getenv("PAYSTACK_SECRET_KEY") or None
+    PAYSTACK_PUBLIC_KEY: str | None = os.getenv("PAYSTACK_PUBLIC_KEY") or None  # only used for the mixed-key check
+    PAYSTACK_PLAN_CODE_NGN: str | None = os.getenv("PAYSTACK_PLAN_CODE_NGN") or None
+    PAYSTACK_CALLBACK_URL: str = (
+        os.getenv("PAYSTACK_CALLBACK_URL") or f"{_FRONTEND_URL}/dashboard/settings/billing/return"
+    )
     PAYSTACK_BASE_URL: str = os.getenv("PAYSTACK_BASE_URL", "https://api.paystack.co")
+    PRO_PRICE_NGN_KOBO: int = int(os.getenv("PRO_PRICE_NGN_KOBO", "1500000"))  # ₦15,000 / month
+
+    # Growth messages (email nudges, push). Off until explicitly enabled.
+    GROWTH_EMAILS_ENABLED: bool = os.getenv("GROWTH_EMAILS_ENABLED", "false").lower() == "true"
+    PUSH_ENABLED: bool = os.getenv("PUSH_ENABLED", "false").lower() == "true"
+    EXPO_ACCESS_TOKEN: str | None = os.getenv("EXPO_ACCESS_TOKEN") or None
+    GROWTH_SEND_WINDOW: str = os.getenv("GROWTH_SEND_WINDOW", "09-19")  # Africa/Lagos hours, "start-end"
+    # Users verified before this date (YYYY-MM-DD) get no welcome email / nudge 1.
+    GROWTH_SHIP_DATE: date | None = os.getenv("GROWTH_SHIP_DATE") or None
     
     # Email/SMTP settings for email verification
     SMTP_HOST: str = os.getenv("SMTP_HOST", "smtp.gmail.com")
@@ -79,6 +98,13 @@ class Settings(BaseModel):
     LOG_DIR: str = os.getenv("LOG_DIR", "./logs")
     LOG_FILE_MAX_BYTES: int = int(os.getenv("LOG_FILE_MAX_BYTES", str(10 * 1024 * 1024)))  # 10MB
     LOG_FILE_BACKUP_COUNT: int = int(os.getenv("LOG_FILE_BACKUP_COUNT", "5"))
+
+    @model_validator(mode="after")
+    def _derive_payments_enabled(self):
+        self.PAYMENTS_ENABLED = bool(
+            self.PAYMENTS_ENABLED and self.PAYSTACK_SECRET_KEY and self.PAYSTACK_PLAN_CODE_NGN
+        )
+        return self
 
     class Config:
         arbitrary_types_allowed = True

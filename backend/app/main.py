@@ -22,6 +22,7 @@ from app.api.v1.admin import router as admin_router
 from app.db.mongo import connect_to_mongo, close_mongo_connection, get_database
 from app.db.indexes import create_all_indexes
 from app.core.config import settings
+from app.core.key_guard import check_paystack_keys
 from app.utils.logger import setup_logging, get_logger
 
 
@@ -35,6 +36,9 @@ async def lifespan(app: FastAPI):
     Application lifespan manager.
     Handles startup and shutdown events for both PostgreSQL and MongoDB.
     """
+    # Refuse unsafe Paystack keys before anything else starts
+    check_paystack_keys(settings.ENV, settings.PAYSTACK_SECRET_KEY, settings.PAYSTACK_PUBLIC_KEY)
+
     # Startup - Initialize logging first
     setup_logging(
         log_dir=settings.LOG_DIR,
@@ -64,7 +68,7 @@ app = FastAPI(
     lifespan=lifespan
 )
 
-if os.getenv("ENV") == "production":
+if settings.ENV == "production":
     origins = [
         "https://invoyq.com",
         "https://www.invoyq.com",
