@@ -12,6 +12,7 @@ from app.schemas.client import ClientCreate
 from app.services.plans import EXTRACTIONS, INVOICES, UsageService, limit_reached_error, period_for
 
 PLATFORM = "X-Client-Platform"
+BROWSER = {"User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36"}
 FORBIDDEN = re.compile(r"upgrade|pro\b|₦|\$|price|checkout|invoyq\.com|subscribe|web", re.IGNORECASE)
 APP_PLATFORMS = ["ios", "android", "mobile"]
 
@@ -91,7 +92,7 @@ async def test_invoice_403_for_web_keeps_upgrade(app_client, db, make_user, as_u
     body = await _invoice_body(db, user)
     await _at_limit(db, user, INVOICES)
 
-    for headers in ({}, {PLATFORM: "web"}):
+    for headers in (BROWSER, {**BROWSER, PLATFORM: "web"}, {PLATFORM: "web"}):
         res = await app_client.post("/v1/invoices", json=body, headers=headers)
         assert res.status_code == 403
         assert "Upgrade to Pro" in res.json()["detail"]["message"]
@@ -114,7 +115,7 @@ async def test_extraction_403_for_web_keeps_upgrade(app_client, db, make_user, a
     user = as_user(await make_user())
     await _at_limit(db, user, EXTRACTIONS)
 
-    res = await app_client.post("/v1/extract-job-details", data={"text": "Logo for Tunde, 50k"})
+    res = await app_client.post("/v1/extract-job-details", data={"text": "Logo for Tunde, 50k"}, headers=BROWSER)
 
     assert res.status_code == 403
     assert "Upgrade to Pro" in res.json()["detail"]["message"]
@@ -182,7 +183,7 @@ async def test_usage_for_apps_has_no_payments_enabled(app_client, make_user, as_
     assert body[INVOICES]["limit"] == settings.FREE_INVOICES_PER_MONTH
 
 
-@pytest.mark.parametrize("headers", [{}, {PLATFORM: "web"}])
+@pytest.mark.parametrize("headers", [BROWSER, {**BROWSER, PLATFORM: "web"}, {PLATFORM: "web"}])
 async def test_usage_for_web_has_payments_enabled(app_client, make_user, as_user, headers):
     as_user(await make_user())
 
@@ -190,3 +191,70 @@ async def test_usage_for_web_has_payments_enabled(app_client, make_user, as_user
 
     assert res.status_code == 200
     assert res.json()["payments_enabled"] == settings.PAYMENTS_ENABLED
+
+
+# --- Old app builds: no X-Client-Platform header, told apart by user agent --------------------
+
+OLD_APP_HEADERS = [
+    pytest.param({"User-Agent": "okhttp/4.9.2"}, id="okhttp"),
+    pytest.param({"User-Agent": "InvoyQ/1 CFNetwork/1490 Darwin/23.0.0"}, id="cfnetwork"),
+    pytest.param({PLATFORM: "mobile"}, id="mobile-header"),
+    pytest.param({PLATFORM: "mobile", **BROWSER}, id="mobile-header-with-mozilla"),
+]
+
+
+@pytest.mark.parametrize("headers", OLD_APP_HEADERS)
+async def test_old_app_builds_get_app_invoice_message(app_client, db, make_user, as_user, headers):
+    user = as_user(await make_user())
+    body = await _invoice_body(db, user)
+    await _at_limit(db, user, INVOICES)
+
+    res = await app_client.post("/v1/invoices", json=body, headers=headers)
+
+    assert res.status_code == 403
+    assert not FORBIDDEN.search(res.json()["detail"]["message"])
+
+
+@pytest.mark.parametrize("headers", OLD_APP_HEADERS)
+async def test_old_app_builds_get_app_extraction_message(app_client, db, make_user, as_user, headers):
+    user = as_user(await make_user())
+    await _at_limit(db, user, EXTRACTIONS)
+
+    res = await app_client.post("/v1/extract-job-details", data={"text": "Logo for Tunde, 50k"}, headers=headers)
+
+    assert res.status_code == 403
+    assert not FORBIDDEN.search(res.json()["detail"]["message"])
+
+
+@pytest.mark.parametrize("headers", OLD_APP_HEADERS)
+async def test_old_app_builds_get_usage_without_payments_enabled(app_client, make_user, as_user, headers):
+    as_user(await make_user())
+
+    res = await app_client.get("/v1/usage", headers=headers)
+
+    assert res.status_code == 200
+    assert "payments_enabled" not in res.json()
+
+
+async def test_headerless_browser_is_web(app_client, db, make_user, as_user):
+    user = as_user(await make_user())
+    body = await _invoice_body(db, user)
+    await _at_limit(db, user, INVOICES)
+
+    res = await app_client.post("/v1/invoices", json=body, headers=BROWSER)
+    assert "Upgrade to Pro" in res.json()["detail"]["message"]
+
+    res = await app_client.get("/v1/usage", headers=BROWSER)
+    assert "payments_enabled" in res.json()
+
+
+def test_client_platform_for_limits():
+    from app.utils.platform import client_platform_for_limits as f
+
+    assert f("ios", "Mozilla/5.0") == "ios"
+    assert f("android", None) == "android"
+    assert f("mobile", "Mozilla/5.0") == "mobile"
+    assert f(None, "okhttp/4.9.2") == "mobile"
+    assert f(None, None) == "mobile"
+    assert f(None, "Mozilla/5.0 Chrome") == "web"
+    assert f("web", "okhttp/4.9.2") == "web"
