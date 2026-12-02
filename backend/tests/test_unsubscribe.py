@@ -1,5 +1,7 @@
 """One-click unsubscribe, growth email headers, and opt-out settings."""
 
+import logging
+
 from bson import ObjectId
 
 from app.core.config import settings
@@ -22,11 +24,20 @@ def test_token_round_trip_and_tamper():
     assert read_unsubscribe_token("") is None
 
 
+async def test_footer_link_only_opens_the_confirm_page(db, app_client, make_user):
+    # Link scanners prefetch GET links, so GET must not opt out
+    user = await make_user()
+    token = make_unsubscribe_token(user.id)
+    r = await app_client.get("/v1/growth/unsubscribe", params={"token": token})
+    assert r.status_code == 303
+    assert r.headers["location"] == f"{settings.FRONTEND_URL.rstrip('/')}/unsubscribe?token={token}"
+    assert not await opted_out(db, user.id)
+
+
 async def test_valid_token_flips_opt_out_without_auth(db, app_client, make_user):
     user = await make_user()
-    r = await app_client.get("/v1/growth/unsubscribe", params={"token": make_unsubscribe_token(user.id)})
-    assert r.status_code in (302, 303, 307)
-    assert r.headers["location"] == f"{settings.FRONTEND_URL.rstrip('/')}/unsubscribed"
+    r = await app_client.post("/v1/growth/unsubscribe", params={"token": make_unsubscribe_token(user.id)})
+    assert r.status_code == 200
     assert await opted_out(db, user.id)
     doc = await db.users.find_one({"_id": ObjectId(user.id)})
     assert doc["growth_email_opt_out_at"] is not None
@@ -35,7 +46,6 @@ async def test_valid_token_flips_opt_out_without_auth(db, app_client, make_user)
 async def test_tampered_token_is_rejected(db, app_client, make_user):
     user = await make_user()
     bad = make_unsubscribe_token(user.id)[:-2] + "zz"
-    assert (await app_client.get("/v1/growth/unsubscribe", params={"token": bad})).status_code == 400
     assert (await app_client.post("/v1/growth/unsubscribe", params={"token": bad})).status_code == 400
     assert not await opted_out(db, user.id)
 
@@ -52,7 +62,8 @@ async def test_one_click_post_returns_200(db, app_client, make_user):
     assert await opted_out(db, user.id)
 
 
-async def test_growth_email_headers(smtp_outbox):
+async def test_growth_email_headers(smtp_outbox, caplog):
+    caplog.set_level(logging.INFO)
     url = f"{settings.APP_BASE_URL}/v1/growth/unsubscribe?token=abc"
     content = render_email("nudge1", "Ada", url)
     email_service.send_growth_email("ada@example.com", content, url)
@@ -63,6 +74,9 @@ async def test_growth_email_headers(smtp_outbox):
     assert msg["From"].startswith("InvoyQ <")
     assert msg["Subject"] == "Your first invoice takes about a minute"
     assert "!" not in msg["Subject"]
+    assert smtp_outbox.connections[0][1]["timeout"] == 20
+    assert "Email sent successfully" in caplog.text
+    assert "ada@example.com" not in caplog.text
 
 
 def test_every_email_has_the_footer_and_the_button():

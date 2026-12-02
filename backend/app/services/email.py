@@ -12,6 +12,8 @@ from app.utils.logger import get_logger
 
 logger = get_logger(__name__)
 
+SMTP_TIMEOUT = 20  # seconds; a stuck SMTP server must not hang the caller
+
 
 class EmailService:
     """Service for sending emails via SMTP"""
@@ -82,24 +84,24 @@ class EmailService:
             # Send email using SSL or TLS
             if self.use_ssl:
                 # Use SSL (port 465)
-                with smtplib.SMTP_SSL(self.smtp_host, self.smtp_port) as server:
+                with smtplib.SMTP_SSL(self.smtp_host, self.smtp_port, timeout=SMTP_TIMEOUT) as server:
                     if self.smtp_user and self.smtp_password:
                         server.login(self.smtp_user, self.smtp_password)
                     server.send_message(msg)
             else:
                 # Use TLS (port 587)
-                with smtplib.SMTP(self.smtp_host, self.smtp_port) as server:
+                with smtplib.SMTP(self.smtp_host, self.smtp_port, timeout=SMTP_TIMEOUT) as server:
                     if self.use_tls:
                         server.starttls()
                     if self.smtp_user and self.smtp_password:
                         server.login(self.smtp_user, self.smtp_password)
                     server.send_message(msg)
             
-            logger.info(f"Email sent successfully to {to_email}")
+            logger.info("Email sent successfully")  # no recipient address in logs
             return True
         
         except Exception as e:
-            logger.error(f"Failed to send email to {to_email}: {str(e)}")
+            logger.error("Failed to send email: %s", type(e).__name__)  # no address or server reply in logs
             raise  # Re-raise to provide better error feedback
     
     def send_growth_email(self, to_email: str, content, unsubscribe_url: str) -> bool:

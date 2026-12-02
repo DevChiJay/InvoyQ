@@ -384,18 +384,22 @@ Welcome email on verification, then two first-invoice nudges (24 h and 72 h afte
 
 Settings: `GROWTH_EMAILS_ENABLED` (master switch, default off; also gates the inline welcome), `PUSH_ENABLED` (push needs both), `EXPO_ACCESS_TOKEN` (optional), `GROWTH_SHIP_DATE` (`YYYY-MM-DD`; users verified earlier are left alone; unset = nobody gets anything), `APP_BASE_URL` (unsubscribe links) and `FRONTEND_URL` (buttons, `/go/new-invoice`).
 
-The job runs from cron every 15 minutes (adjust the path; `logs/` must exist):
+The job runs from cron every 15 minutes. The venv path matches the deploy workflow's shared venv at `../../backend/venv`; create the log folder first with `mkdir -p logs` in the backend directory:
 
 ```cron
 */15 * * * * cd /var/www/…/backend && ../../backend/venv/bin/python -m app.jobs.nudges >> logs/nudges.log 2>&1
 ```
+
+Each run prints one line with counts by final status, e.g. `welcome sent=2 skipped=1; nudge1 sent=3`.
 
 ```bash
 python -m app.jobs.nudges --dry-run            # what is due now; claims and sends nothing
 python -m app.jobs.nudges --backfill-nudge2    # once, on ship day: Nudge 2 to users verified in the last 14 days with no invoices
 ```
 
-Emails carry `List-Unsubscribe` / `List-Unsubscribe-Post` (one-click, `POST /v1/growth/unsubscribe?token=…`); the footer link (`GET`) opts out and redirects to `/unsubscribed`. Users can also switch `growth_email_opt_out` / `push_opt_out` via `PATCH /v1/me`. Verification, password-reset and reminder emails ignore the opt-out.
+Run the backfill **once, on ship day, between 09:00 and 19:00 Lagos time, with the cron entry paused** (comment it out, run `--backfill-nudge2 --dry-run`, then `--backfill-nudge2`, then re-enable cron). It doesn't apply the send window itself, and it skips anyone who already has a growth message.
+
+Emails carry `List-Unsubscribe` / `List-Unsubscribe-Post` (RFC 8058 one-click: mail clients `POST /v1/growth/unsubscribe?token=…`, which opts out directly). The footer link (`GET`) does not opt out, so link scanners can't unsubscribe anyone: it redirects to the web page `/unsubscribe?token=…`, whose confirm button POSTs and then shows `/unsubscribed`. Users can also switch `growth_email_opt_out` / `push_opt_out` via `PATCH /v1/me`. Verification, password-reset and reminder emails ignore the opt-out.
 
 ## 📝 API Response Examples
 

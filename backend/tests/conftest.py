@@ -82,9 +82,10 @@ class _FakeSMTP:
     """Stands in for smtplib.SMTP / SMTP_SSL: records messages instead of sending them."""
 
     outbox: list = []
+    connections: list = []  # (args, kwargs) of each SMTP connection
 
     def __init__(self, *args, **kwargs):
-        pass
+        type(self).connections.append((args, kwargs))
 
     def __enter__(self):
         return self
@@ -102,13 +103,19 @@ class _FakeSMTP:
         type(self).outbox.append(msg)
 
 
+class _Outbox(list):
+    connections: list
+
+
 @pytest.fixture
 def smtp_outbox(monkeypatch):
-    """Patch SMTP in the email service; returns the list of sent email.message.Message objects."""
+    """Patch SMTP in the email service; returns the list of sent email.message.Message objects
+    (its `.connections` holds the (args, kwargs) each SMTP connection was opened with)."""
     import app.services.email as email_module
 
-    outbox: list = []
-    fake = type("FakeSMTP", (_FakeSMTP,), {"outbox": outbox})
+    outbox = _Outbox()
+    outbox.connections = []
+    fake = type("FakeSMTP", (_FakeSMTP,), {"outbox": outbox, "connections": outbox.connections})
     monkeypatch.setattr(email_module.smtplib, "SMTP", fake)
     monkeypatch.setattr(email_module.smtplib, "SMTP_SSL", fake)
     return outbox

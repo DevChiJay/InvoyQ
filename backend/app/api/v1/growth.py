@@ -1,6 +1,7 @@
 """Growth messages: one-click unsubscribe (no login) and push token registration."""
 
 from typing import Literal
+from urllib.parse import urlencode
 
 from fastapi import APIRouter, Depends, HTTPException, Response, status
 from fastapi.responses import RedirectResponse
@@ -28,15 +29,19 @@ async def _unsubscribe(token: str, db: AsyncIOMotorDatabase) -> None:
 
 
 @router.get("/growth/unsubscribe")
-async def unsubscribe_link(token: str = "", db: AsyncIOMotorDatabase = Depends(get_database)):
-    """The "Stop these emails" link: opt out, then show the confirmation page."""
-    await _unsubscribe(token, db)
-    return RedirectResponse(f"{settings.FRONTEND_URL.rstrip('/')}/unsubscribed", status_code=status.HTTP_303_SEE_OTHER)
+async def unsubscribe_link(token: str = ""):
+    """The "Stop these emails" footer link. Opens a web page with a confirm button (which POSTs
+    here) instead of opting out, so mail link scanners that prefetch GET links change nothing."""
+    query = urlencode({"token": token})
+    return RedirectResponse(
+        f"{settings.FRONTEND_URL.rstrip('/')}/unsubscribe?{query}", status_code=status.HTTP_303_SEE_OTHER
+    )
 
 
 @router.post("/growth/unsubscribe")
 async def unsubscribe_one_click(token: str = "", db: AsyncIOMotorDatabase = Depends(get_database)):
-    """RFC 8058 one-click unsubscribe, POSTed by mail clients from the List-Unsubscribe header."""
+    """Opt out of growth emails: RFC 8058 one-click POST from mail clients (List-Unsubscribe-Post)
+    and the confirm button on the web /unsubscribe page."""
     await _unsubscribe(token, db)
     return {"status": "unsubscribed"}
 

@@ -50,6 +50,3 @@ class MessageLogRepository:
         """{message: created_at} for every row of this user, whatever its status."""
         cursor = self.collection.find({"user_id": user_id}, {"message": 1, "created_at": 1})
         return {row["message"]: row["created_at"] async for row in cursor}
-
-    async def user_ids_with_rows(self, user_ids: list[str]) -> set[str]:
-        return set(await self.collection.distinct("user_id", {"user_id": {"$in": user_ids}}))

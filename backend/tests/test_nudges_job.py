@@ -14,7 +14,7 @@ from app.jobs import nudges
 from app.jobs.nudges import run_backfill, run_once, send_welcome_now
 from app.repositories.message_log_repository import MessageLogRepository
 from app.repositories.push_token_repository import PushTokenRepository
-from app.services.push import PushService
+from app.services.push import PushResult, PushService
 
 SHIP = date(2026, 12, 1)
 # 09:00 UTC == 10:00 Lagos, inside the 09-19 send window
@@ -42,7 +42,10 @@ class FakePush:
     async def __call__(self, tokens, title, body, data):
         await asyncio.sleep(0)
         self.sent.append((list(tokens), title))
-        return [t for t in tokens if t in self.dead]
+        return PushResult(
+            delivered=len([t for t in tokens if t not in self.dead]),
+            dead_tokens=[t for t in tokens if t in self.dead],
+        )
 
 
 @pytest.fixture(autouse=True)
@@ -122,13 +125,13 @@ async def test_job_sends_nudge1_then_nudge2_and_stops_on_first_invoice(db, make_
     async def run(at):
         return await run_once(db, at, email_sender=email, push_sender=push)
 
-    assert await run(VERIFIED + timedelta(minutes=30)) == {"welcome": 2}
+    assert await run(VERIFIED + timedelta(minutes=30)) == {"welcome": {"sent": 2}}
     assert await run(VERIFIED + timedelta(hours=2)) == {}  # nothing else the same day
-    assert await run(VERIFIED + timedelta(hours=24, minutes=5)) == {"nudge1": 2}
+    assert await run(VERIFIED + timedelta(hours=24, minutes=5)) == {"nudge1": {"sent": 2}}
     assert await run(VERIFIED + timedelta(hours=27)) == {}  # one per Lagos day
 
     await add_invoice(db, buys_in.id, is_deleted=True)  # a soft-deleted invoice still counts
-    assert await run(VERIFIED + timedelta(hours=72, minutes=5)) == {"nudge2": 1}
+    assert await run(VERIFIED + timedelta(hours=72, minutes=5)) == {"nudge2": {"sent": 1}}
     assert await run(VERIFIED + timedelta(days=4, minutes=5)) == {}
     assert await run(VERIFIED + timedelta(days=6, minutes=5)) == {}
 
@@ -150,7 +153,7 @@ async def test_job_waits_for_the_send_window(db, make_user):
     user = await make_user(verified_at=datetime(2026, 12, 2, 22, 50))
     email = FakeEmail()
     assert await run_once(db, datetime(2026, 12, 2, 23, 0), email_sender=email, push_sender=FakePush()) == {}
-    assert await run_once(db, datetime(2026, 12, 3, 8, 0), email_sender=email, push_sender=FakePush()) == {"welcome": 1}
+    assert await run_once(db, datetime(2026, 12, 3, 8, 0), email_sender=email, push_sender=FakePush()) == {"welcome": {"sent": 1}}
     assert email.sent == [(user.email, "Your InvoyQ account is ready")]
 
 
@@ -189,7 +192,9 @@ async def test_opted_out_user_gets_no_email_but_gets_push_if_allowed(db, make_us
     await PushTokenRepository(db).upsert(user.id, "ExponentPushToken[a]", "ios")
     email, push = FakeEmail(), FakePush()
 
-    await run_once(db, VERIFIED + timedelta(minutes=30), email_sender=email, push_sender=push)
+    assert await run_once(db, VERIFIED + timedelta(minutes=30), email_sender=email, push_sender=push) == {
+        "welcome": {"skipped": 1}
+    }
     await run_once(db, VERIFIED + timedelta(hours=24, minutes=5), email_sender=email, push_sender=push)
 
     assert email.sent == []
@@ -227,7 +232,10 @@ async def test_push_is_off_without_its_switch(db, make_user, monkeypatch):
 
 async def test_smtp_failure_is_marked_failed_and_not_retried(db, make_user):
     user = await make_user(verified_at=VERIFIED)
-    await run_once(db, VERIFIED + timedelta(minutes=30), email_sender=FakeEmail(fail=True), push_sender=FakePush())
+    summary = await run_once(
+        db, VERIFIED + timedelta(minutes=30), email_sender=FakeEmail(fail=True), push_sender=FakePush()
+    )
+    assert summary == {"welcome": {"failed": 1}}
     assert (await log_rows(db, user.id))["welcome"]["status"] == "failed"
 
     email = FakeEmail()
@@ -250,7 +258,7 @@ async def test_switch_off_or_dry_run_sends_and_claims_nothing(db, make_user, mon
     email = FakeEmail()
     at = VERIFIED + timedelta(minutes=30)
 
-    assert await run_once(db, at, email_sender=email, push_sender=FakePush(), dry_run=True) == {"welcome": 1}
+    assert await run_once(db, at, email_sender=email, push_sender=FakePush(), dry_run=True) == {"welcome": {"due": 1}}
     monkeypatch.setattr(settings, "GROWTH_EMAILS_ENABLED", False)
     assert await run_once(db, at, email_sender=email, push_sender=FakePush()) == {}
 
@@ -291,6 +299,29 @@ async def test_device_not_registered_removes_token(db, make_user):
     assert (await log_rows(db, user.id))["nudge1"]["channels"] == ["push"]
 
 
+async def test_push_ticket_errors_are_not_delivered(db, make_user, caplog):
+    user = await make_user(verified_at=VERIFIED, growth_email_opt_out=True)
+    await PushTokenRepository(db).upsert(user.id, "ExponentPushToken[limited]", "ios")
+
+    def expo(request: httpx.Request) -> httpx.Response:
+        error = {"status": "error", "message": "ExponentPushToken[limited] is rate limited",
+                 "details": {"error": "MessageRateExceeded"}}
+        return httpx.Response(200, json={"data": [error for _ in json.loads(request.content)]})
+
+    push = PushService(transport=httpx.MockTransport(expo))
+    await MessageLogRepository(db).claim(user.id, "welcome", now=VERIFIED)
+    summary = await run_once(
+        db, VERIFIED + timedelta(hours=24, minutes=5), email_sender=FakeEmail(), push_sender=push.send
+    )
+
+    assert summary == {"nudge1": {"failed": 1}}
+    row = (await log_rows(db, user.id))["nudge1"]
+    assert row["status"] == "failed" and row["channels"] == []
+    assert await PushTokenRepository(db).tokens_for_user(user.id) == ["ExponentPushToken[limited]"]
+    assert "MessageRateExceeded" in caplog.text
+    assert "ExponentPushToken" not in caplog.text  # tokens never logged
+
+
 async def test_push_service_batches_by_100_without_auth_when_no_token():
     batches: list[httpx.Request] = []
 
@@ -300,8 +331,8 @@ async def test_push_service_batches_by_100_without_auth_when_no_token():
         return httpx.Response(200, json={"data": [{"status": "ok", "id": str(i)} for i in range(n)]})
 
     push = PushService(access_token=None, transport=httpx.MockTransport(expo))
-    dead = await push.send([f"ExponentPushToken[{i}]" for i in range(150)], "t", "b", {})
-    assert dead == []
+    result = await push.send([f"ExponentPushToken[{i}]" for i in range(150)], "t", "b", {})
+    assert result.delivered == 150 and result.dead_tokens == []
     assert [len(json.loads(r.content)) for r in batches] == [100, 50]
     assert "authorization" not in batches[0].headers
 
@@ -330,7 +361,7 @@ async def test_backfill_targets_only_last_14_days_with_zero_invoices(db, make_us
     recent, old_row, *others = await _backfill_users(make_user, db)
     email = FakeEmail()
 
-    assert await run_backfill(db, BACKFILL_NOW, email_sender=email, push_sender=FakePush()) == 2
+    assert await run_backfill(db, BACKFILL_NOW, email_sender=email, push_sender=FakePush()) == {"sent": 2}
 
     assert sorted(email.sent) == sorted(
         [(recent.email, "Prefer to type it in yourself?"), (old_row.email, "Prefer to type it in yourself?")]
@@ -343,14 +374,14 @@ async def test_backfill_is_idempotent(db, make_user):
     await _backfill_users(make_user, db)
     email = FakeEmail()
     await run_backfill(db, BACKFILL_NOW, email_sender=email, push_sender=FakePush())
-    assert await run_backfill(db, BACKFILL_NOW + timedelta(hours=1), email_sender=email, push_sender=FakePush()) == 0
+    assert await run_backfill(db, BACKFILL_NOW + timedelta(hours=1), email_sender=email, push_sender=FakePush()) == {}
     assert len(email.sent) == 2
 
 
 async def test_backfill_dry_run_claims_nothing(db, make_user):
     await _backfill_users(make_user, db)
     email = FakeEmail()
-    assert await run_backfill(db, BACKFILL_NOW, email_sender=email, push_sender=FakePush(), dry_run=True) == 2
+    assert await run_backfill(db, BACKFILL_NOW, email_sender=email, push_sender=FakePush(), dry_run=True) == {"due": 2}
     assert email.sent == [] and await db.message_log.count_documents({}) == 0
 
 

@@ -10,13 +10,13 @@ Nothing is sent unless GROWTH_EMAILS_ENABLED is true; push also needs PUSH_ENABL
 
 Send flow per user: due_message() -> re-count invoices -> claim() in message_log (unique per
 user + message, so overlapping runs send once) -> email unless opted out -> push if the user has
-tokens and allows push -> mark(). A message with no usable channel is marked "skipped"; an SMTP
-failure is marked "failed". Either way it is never retried: never double-sending beats always-sending.
+tokens and allows push -> mark(). Push counts as delivered only if at least one Expo ticket
+came back "ok". A message with no delivered channel is marked "skipped", or "failed" if a send
+attempt raised or Expo returned ticket errors (other than DeviceNotRegistered). Either way it is never retried: never double-sending beats always-sending.
 """
 
 import argparse
 import asyncio
-from collections import Counter
 from datetime import datetime, timedelta, timezone
 from typing import Awaitable, Callable
 
@@ -31,13 +31,14 @@ from app.services.email import email_service
 from app.services.growth.messages import EmailContent, first_name, push_content, render_email
 from app.services.growth.schedule import STOP_AFTER, MessageKey, UserFacts, due_message, parse_window
 from app.services.growth.unsubscribe import unsubscribe_url
-from app.services.push import send_push
+from app.services.push import PushResult, send_push
 from app.utils.logger import get_logger
 
 logger = get_logger(__name__)
 
 EmailSender = Callable[[str, EmailContent, str], Awaitable[None]]
-PushSender = Callable[[list[str], str, str, dict], Awaitable[list[str]]]
+PushSender = Callable[[list[str], str, str, dict], Awaitable[PushResult]]
+Summary = dict[str, dict[str, int]]  # {message: {"sent"|"skipped"|"failed"|"due": users}}
 
 BACKFILL_SINCE = timedelta(days=14)
 _USER_FIELDS = {
@@ -79,14 +80,15 @@ async def _deliver(
     email_sender: EmailSender,
     push_sender: PushSender,
     also_skip: tuple[MessageKey, ...] = (),
-) -> bool:
-    """Claim and send one message. Returns True if this call claimed it (whatever the outcome)."""
+) -> str | None:
+    """Claim and send one message. Returns its final status ("sent" / "skipped" / "failed"),
+    or None if this call didn't claim it."""
     user_id = str(user_doc["_id"])
     if await _invoice_count(db, user_id) > 0:
-        return False  # an invoice appeared since the facts were read
+        return None  # an invoice appeared since the facts were read
     log = MessageLogRepository(db)
     if not await log.claim(user_id, message, now):
-        return False  # another run (or the verify request) got there first
+        return None  # another run (or the verify request) got there first
     for other in also_skip:
         await log.insert_skipped(user_id, other, now)
 
@@ -109,17 +111,25 @@ async def _deliver(
         tokens = await tokens_repo.tokens_for_user(user_id)
         if tokens:
             try:
-                dead = await push_sender(tokens, push.title, push.body, push.data)
-                await tokens_repo.delete_tokens(dead)
-                if len(set(dead)) < len(tokens):
+                result = await push_sender(tokens, push.title, push.body, push.data)
+                await tokens_repo.delete_tokens(result.dead_tokens)
+                if result.delivered > 0:  # at least one Expo ticket came back "ok"
                     channels.append("push")
+                elif result.errors:
+                    failed = True  # tickets came back with errors other than a dead device
             except Exception as exc:
                 failed = True
                 logger.warning("Growth push %s for user %s failed: %s", message, user_id, type(exc).__name__)
 
     status = "sent" if channels else ("failed" if failed else "skipped")
     await log.mark(user_id, message, status, channels)
-    return True
+    return status
+
+
+def _tally(summary: Summary, message: str, status: str | None) -> None:
+    if status:
+        summary.setdefault(message, {})
+        summary[message][status] = summary[message].get(status, 0) + 1
 
 
 async def run_once(
@@ -129,11 +139,12 @@ async def run_once(
     email_sender: EmailSender | None = None,
     push_sender: PushSender | None = None,
     dry_run: bool = False,
-) -> dict[MessageKey, int]:
-    """One pass of the regular schedule. Returns {message: users claimed} (or due, for a dry run)."""
-    counts: Counter = Counter()
+) -> Summary:
+    """One pass of the regular schedule. Returns {message: {final status: users}}; a dry run
+    reports {message: {"due": users}}."""
+    summary: Summary = {}
     if not dry_run and not settings.GROWTH_EMAILS_ENABLED:
-        return {}
+        return summary
     window = parse_window(settings.GROWTH_SEND_WINDOW)
     cursor = db.users.find(
         {
@@ -148,11 +159,12 @@ async def run_once(
         message = due_message(facts, now, settings.GROWTH_SHIP_DATE, window)
         if message is None:
             continue
-        if dry_run or await _deliver(
-            db, user_doc, message, now, email_sender or send_email, push_sender or send_push
-        ):
-            counts[message] += 1
-    return dict(counts)
+        if dry_run:
+            _tally(summary, message, "due")
+            continue
+        status = await _deliver(db, user_doc, message, now, email_sender or send_email, push_sender or send_push)
+        _tally(summary, message, status)
+    return summary
 
 
 async def send_welcome_now(
@@ -175,7 +187,8 @@ async def send_welcome_now(
     facts = await _user_facts(db, user_doc, now)
     if due_message(facts, now, settings.GROWTH_SHIP_DATE, window=(0, 24)) != "welcome":
         return False
-    return await _deliver(db, user_doc, "welcome", now, email_sender or send_email, send_push)
+    status = await _deliver(db, user_doc, "welcome", now, email_sender or send_email, send_push)
+    return status is not None
 
 
 async def run_backfill(
@@ -185,12 +198,14 @@ async def run_backfill(
     email_sender: EmailSender | None = None,
     push_sender: PushSender | None = None,
     dry_run: bool = False,
-) -> int:
+) -> dict[str, int]:
     """One-off Nudge 2 for users verified (or, for old rows, created) in the last 14 days with no
     invoices and no growth messages yet. Also records welcome/nudge1/nudge2 as skipped for them so
-    the regular schedule sends nothing else. Safe to run twice. Returns users claimed (or due)."""
+    the regular schedule sends nothing else. Safe to run twice.
+    Returns {final status: users}; a dry run reports {"due": users}."""
+    summary: Summary = {}
     if not dry_run and not settings.GROWTH_EMAILS_ENABLED:
-        return 0
+        return {}
     since = now - BACKFILL_SINCE
     cursor = db.users.find(
         {
@@ -205,14 +220,16 @@ async def run_backfill(
         _USER_FIELDS,
     )
     log = MessageLogRepository(db)
-    count = 0
     async for user_doc in cursor:
         user_id = str(user_doc["_id"])
         if await _invoice_count(db, user_id) > 0:
             continue
         if await log.sent_times(user_id):
             continue  # already in the regular flow (or already backfilled)
-        if dry_run or await _deliver(
+        if dry_run:
+            _tally(summary, "nudge2_backfill", "due")
+            continue
+        status = await _deliver(
             db,
             user_doc,
             "nudge2_backfill",
@@ -220,9 +237,19 @@ async def run_backfill(
             email_sender or send_email,
             push_sender or send_push,
             also_skip=("welcome", "nudge1", "nudge2"),
-        ):
-            count += 1
-    return count
+        )
+        _tally(summary, "nudge2_backfill", status)
+    return summary.get("nudge2_backfill", {})
+
+
+def _format(summary: Summary) -> str:
+    """{"welcome": {"sent": 2, "skipped": 1}} -> "welcome sent=2 skipped=1"."""
+    parts = [
+        f"{message} " + " ".join(f"{status}={n}" for status, n in sorted(counts.items()))
+        for message, counts in sorted(summary.items())
+        if counts
+    ]
+    return "; ".join(parts) or "nothing due"
 
 
 async def _ensure_indexes(db: AsyncIOMotorDatabase) -> None:
@@ -246,12 +273,10 @@ async def _main(backfill: bool, dry_run: bool) -> None:
             await _ensure_indexes(db)
         mode = " (dry run, nothing claimed or sent)" if dry_run else ""
         if backfill:
-            n = await run_backfill(db, started, dry_run=dry_run)
-            print(f"{prefix} backfill{mode}: nudge2_backfill={n}")
+            summary = {"nudge2_backfill": await run_backfill(db, started, dry_run=dry_run)}
         else:
-            counts = await run_once(db, started, dry_run=dry_run)
-            summary = ", ".join(f"{k}={v}" for k, v in sorted(counts.items())) or "nothing due"
-            print(f"{prefix}{mode}: {summary}")
+            summary = await run_once(db, started, dry_run=dry_run)
+        print(f"{prefix}{' backfill' if backfill else ''}{mode}: {_format(summary)}")
     finally:
         client.close()
 
