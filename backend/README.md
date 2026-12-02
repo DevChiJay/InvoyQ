@@ -269,11 +269,18 @@ days of the old one are not added.
 **Recovering a webhook that failed to process.** The webhook answers Paystack 200 before
 processing, so Paystack does not retry a failure. A failed event is kept in the
 `paystack_events_failed` collection (`key`, `event`, `data`, `error_type`, `created_at`) and
-logged as `Paystack event <key> processing failed (<ErrorType>)`. After fixing the cause, replay
-it on a test-key server with
-`python -m scripts.replay_paystack_event --failed-key <key> <webhook-url>`; the row gets
-`replayed_at` on a 2xx answer. The script only signs with an `sk_test_` key, so on production
-apply the event by hand (or with a one-off script calling `SubscriptionService.apply_event`).
+logged as `Paystack event <key> processing failed (<ErrorType>)`. After fixing the cause, apply
+it directly against the configured database (works with test or live keys, no signing):
+
+```bash
+python -m scripts.apply_failed_paystack_event <key>            # dry run: event, key, user id
+python -m scripts.apply_failed_paystack_event <key> --apply    # apply_event, then resolved_at
+```
+
+Applying is idempotent (the usual `paystack_events` dedupe applies). On a test-key server you
+can instead re-send it through the webhook with
+`python -m scripts.replay_paystack_event --failed-key <key> <webhook-url>` (signs with an
+`sk_test_` key only; sets `replayed_at` on a 2xx answer).
 
 Simulate a renewal or failed renewal against a running server with
 `python -m scripts.replay_paystack_event <event.json> <webhook-url>` (signs with the configured

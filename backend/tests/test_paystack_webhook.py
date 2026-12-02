@@ -212,3 +212,28 @@ async def test_replay_script_loads_failed_event_by_key(indexed, monkeypatch):
     assert row_id is not None
     replay._mark_replayed(row_id)
     assert replay._load_failed("charge.success:888") == (None, None)
+
+
+async def test_apply_failed_event_script_dry_run_then_apply(indexed, make_user):
+    from scripts import apply_failed_paystack_event as script
+
+    user = await make_user()
+    event = charge_event(user.email, id=999)
+    await indexed.paystack_events_failed.insert_one({
+        "key": "charge.success:999", "event": "charge.success", "data": event["data"],
+        "error_type": "RuntimeError", "created_at": datetime.utcnow(),
+    })
+    repo = UserRepository(indexed)
+
+    info = await script.run(indexed, "charge.success:999")
+    assert info == {"event": "charge.success", "key": "charge.success:999", "user_id": user.id, "applied": False}
+    assert not is_pro_active(await repo.get_by_id(user.id))
+    assert await indexed.paystack_events.count_documents({}) == 0
+    assert (await indexed.paystack_events_failed.find_one({})).get("resolved_at") is None
+
+    info = await script.run(indexed, "charge.success:999", apply=True)
+    assert info["applied"] is True
+    assert is_pro_active(await repo.get_by_id(user.id))
+    row = await indexed.paystack_events_failed.find_one({})
+    assert isinstance(row["resolved_at"], datetime)
+    assert await script.run(indexed, "charge.success:999") is None
