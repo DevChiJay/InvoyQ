@@ -20,3 +20,8 @@ def resolve_platform(header: Optional[str], fallback: Optional[str] = None) -> s
     if fallback in CLIENT_PLATFORMS or fallback == LEGACY_MOBILE:
         return fallback
     return "web"
+
+
+def is_app_platform(platform: Optional[str]) -> bool:
+    """True for the iOS/Android apps (including legacy ``"mobile"``), which must never see pricing or upsell."""
+    return (platform or "").strip().lower() in ("ios", "android", LEGACY_MOBILE)

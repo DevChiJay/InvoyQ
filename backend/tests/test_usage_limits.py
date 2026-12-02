@@ -1,0 +1,192 @@
+"""Free-plan limit message and GET /v1/usage: app-store safe for iOS/Android, unchanged for web."""
+
+import re
+from datetime import datetime, timedelta
+
+import pytest
+
+from app.core.config import settings
+from app.db.mongo import mongodb
+from app.repositories.client_repository import ClientRepository
+from app.schemas.client import ClientCreate
+from app.services.plans import EXTRACTIONS, INVOICES, UsageService, limit_reached_error, period_for
+
+PLATFORM = "X-Client-Platform"
+FORBIDDEN = re.compile(r"upgrade|pro\b|₦|\$|price|checkout|invoyq\.com|subscribe|web", re.IGNORECASE)
+APP_PLATFORMS = ["ios", "android", "mobile"]
+
+
+async def _at_limit(db, user, resource):
+    """Put this month's usage document at the Free limit so the next call is refused."""
+    limit = {INVOICES: settings.FREE_INVOICES_PER_MONTH, EXTRACTIONS: settings.FREE_EXTRACTIONS_PER_MONTH}[resource]
+    await db.usage.update_one(
+        {"user_id": str(user.id), "period": period_for()},
+        {"$set": {"user_id": str(user.id), "period": period_for(), INVOICES: 0, EXTRACTIONS: 0, resource: limit}},
+        upsert=True,
+    )
+    return limit
+
+
+async def _invoice_body(db, user):
+    client = await ClientRepository(db).create_client(str(user.id), ClientCreate(name="Acme"))
+    return {
+        "client_id": str(client.id),
+        "items": [{"description": "Work", "quantity": "1", "unit_price": "10"}],
+        "subtotal": "10",
+        "tax": "0",
+        "total": "10",
+    }
+
+
+def _pro_user_fields():
+    return {"is_pro": True, "subscription_end_date": datetime.utcnow() + timedelta(days=10)}
+
+
+# --- limit_reached_error (unit) ---------------------------------------------------------------
+
+
+@pytest.mark.parametrize("resource", [INVOICES, EXTRACTIONS])
+@pytest.mark.parametrize("platform", APP_PLATFORMS)
+def test_app_message_has_no_upsell(resource, platform):
+    err = limit_reached_error(resource, 10, 10, datetime(2026, 12, 5), platform=platform)
+    detail = err.detail
+    assert err.status_code == 403
+    assert not FORBIDDEN.search(detail["message"]), detail["message"]
+    assert detail["message"].endswith("They reset on 1 Jan.") or detail["message"].endswith("It resets on 1 Jan.")
+    assert set(detail) == {"code", "resource", "limit", "used", "resets_at", "message"}
+
+
+def test_extraction_app_message_exact():
+    err = limit_reached_error(EXTRACTIONS, 10, 10, datetime(2026, 12, 5), platform="ios")
+    assert err.detail["message"] == "You've used all 10 AI extractions on the Free plan this month. They reset on 1 Jan."
+
+
+@pytest.mark.parametrize("resource", [INVOICES, EXTRACTIONS])
+def test_web_message_keeps_upgrade(resource):
+    default = limit_reached_error(resource, 10, 10, datetime(2026, 12, 5))
+    web = limit_reached_error(resource, 10, 10, datetime(2026, 12, 5), platform="web")
+    assert default.detail == web.detail
+    assert "Upgrade to Pro" in web.detail["message"]
+
+
+# --- HTTP ------------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("platform", ["ios", "android"])
+async def test_invoice_403_for_apps_has_no_upsell(app_client, db, make_user, as_user, platform):
+    user = as_user(await make_user())
+    body = await _invoice_body(db, user)
+    limit = await _at_limit(db, user, INVOICES)
+
+    res = await app_client.post("/v1/invoices", json=body, headers={PLATFORM: platform})
+
+    assert res.status_code == 403
+    detail = res.json()["detail"]
+    assert detail["code"] == "limit_reached" and detail["resource"] == INVOICES and detail["limit"] == limit
+    assert not FORBIDDEN.search(detail["message"]), detail["message"]
+
+
+async def test_invoice_403_for_web_keeps_upgrade(app_client, db, make_user, as_user):
+    user = as_user(await make_user())
+    body = await _invoice_body(db, user)
+    await _at_limit(db, user, INVOICES)
+
+    for headers in ({}, {PLATFORM: "web"}):
+        res = await app_client.post("/v1/invoices", json=body, headers=headers)
+        assert res.status_code == 403
+        assert "Upgrade to Pro" in res.json()["detail"]["message"]
+
+
+@pytest.mark.parametrize("platform", ["ios", "android"])
+async def test_extraction_403_for_apps_has_no_upsell(app_client, db, make_user, as_user, platform):
+    user = as_user(await make_user())
+    limit = await _at_limit(db, user, EXTRACTIONS)
+
+    res = await app_client.post("/v1/extract-job-details", data={"text": "Logo for Tunde, 50k"}, headers={PLATFORM: platform})
+
+    assert res.status_code == 403
+    detail = res.json()["detail"]
+    assert detail["code"] == "limit_reached" and detail["resource"] == EXTRACTIONS and detail["limit"] == limit
+    assert not FORBIDDEN.search(detail["message"]), detail["message"]
+
+
+async def test_extraction_403_for_web_keeps_upgrade(app_client, db, make_user, as_user):
+    user = as_user(await make_user())
+    await _at_limit(db, user, EXTRACTIONS)
+
+    res = await app_client.post("/v1/extract-job-details", data={"text": "Logo for Tunde, 50k"})
+
+    assert res.status_code == 403
+    assert "Upgrade to Pro" in res.json()["detail"]["message"]
+
+
+# --- Pro is not capped -----------------------------------------------------------------------
+
+
+async def test_pro_user_not_capped(db, make_user):
+    user = await make_user(**_pro_user_fields())
+    await db.usage.insert_one(
+        {
+            "user_id": str(user.id),
+            "period": period_for(),
+            INVOICES: settings.FREE_INVOICES_PER_MONTH,
+            EXTRACTIONS: settings.FREE_EXTRACTIONS_PER_MONTH,
+        }
+    )
+
+    service = UsageService(db)
+    await service.consume(user, INVOICES, platform="ios")
+    await service.consume(user, EXTRACTIONS, platform="ios")
+
+    doc = await db.usage.find_one({"user_id": str(user.id), "period": period_for()})
+    assert doc[INVOICES] == settings.FREE_INVOICES_PER_MONTH + 1
+    assert doc[EXTRACTIONS] == settings.FREE_EXTRACTIONS_PER_MONTH + 1
+
+
+async def test_pro_user_creates_invoice_past_free_limit(app_client, db, make_user, as_user, monkeypatch):
+    monkeypatch.setattr(mongodb, "client", db.client)  # the invoice route opens its transaction on the global client
+    user = as_user(await make_user(**_pro_user_fields()))
+    body = await _invoice_body(db, user)
+    await _at_limit(db, user, INVOICES)
+
+    res = await app_client.post("/v1/invoices", json=body, headers={PLATFORM: "ios"})
+
+    assert res.status_code == 201, res.text
+
+
+async def test_lapsed_pro_is_capped_with_platform_message(db, make_user):
+    user = await make_user(is_pro=True, subscription_end_date=datetime.utcnow() - timedelta(days=1))
+    await _at_limit(db, user, EXTRACTIONS)
+
+    with pytest.raises(Exception) as exc:
+        await UsageService(db).consume(user, EXTRACTIONS, platform="android")
+
+    assert exc.value.status_code == 403
+    assert not FORBIDDEN.search(exc.value.detail["message"])
+
+
+# --- GET /v1/usage ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("platform", ["ios", "android"])
+async def test_usage_for_apps_has_no_payments_enabled(app_client, make_user, as_user, platform):
+    as_user(await make_user())
+
+    res = await app_client.get("/v1/usage", headers={PLATFORM: platform})
+
+    assert res.status_code == 200
+    body = res.json()
+    assert "payments_enabled" not in body
+    assert not any(re.search(r"price|amount|kobo|checkout|currency", key, re.IGNORECASE) for key in body)
+    assert body["plan"] == "free"
+    assert body[INVOICES]["limit"] == settings.FREE_INVOICES_PER_MONTH
+
+
+@pytest.mark.parametrize("headers", [{}, {PLATFORM: "web"}])
+async def test_usage_for_web_has_payments_enabled(app_client, make_user, as_user, headers):
+    as_user(await make_user())
+
+    res = await app_client.get("/v1/usage", headers=headers)
+
+    assert res.status_code == 200
+    assert res.json()["payments_enabled"] == settings.PAYMENTS_ENABLED
