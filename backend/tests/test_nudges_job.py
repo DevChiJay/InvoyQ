@@ -86,6 +86,19 @@ async def test_welcome_sent_on_verify_once(db, app_client, make_user, smtp_outbo
     assert rows["welcome"]["status"] == "sent" and rows["welcome"]["channels"] == ["email"]
 
 
+async def test_welcome_sent_on_first_google_sign_in(db, smtp_outbox):
+    from app.api.v1.auth import _find_or_create_google_user
+    from app.repositories.user_repository import UserRepository
+
+    id_info = {"sub": "g-1", "email": "g@example.com", "email_verified": True, "name": "Gee Test"}
+    user = await _find_or_create_google_user(UserRepository(db), id_info)
+    await _find_or_create_google_user(UserRepository(db), id_info)  # second sign-in
+
+    assert user.verified_at is not None
+    assert [(m["To"], m["Subject"]) for m in smtp_outbox] == [("g@example.com", "Your InvoyQ account is ready")]
+    assert "Hi Gee," in smtp_outbox[0].get_payload()[0].get_payload()
+
+
 async def test_welcome_on_verify_respects_the_master_switch(db, app_client, make_user, smtp_outbox, monkeypatch):
     monkeypatch.setattr(settings, "GROWTH_EMAILS_ENABLED", False)
     user = await make_user(
