@@ -1,329 +1,256 @@
-from datetime import datetime, timedelta
-from decimal import Decimal
-from typing import Literal
-import hmac
-import hashlib
+"""
+Pro subscription payments via Paystack (NGN, monthly plan ``PAYSTACK_PLAN_CODE_NGN``).
+
+Mounted at ``/v1/payments``:
+
+- ``POST /subscribe`` (web only) -> ``{authorization_url, reference}`` for Paystack checkout.
+- ``GET /verify/{reference}`` -> asks Paystack (never the query string) and grants Pro.
+- ``GET /subscription`` -> plan summary for the billing page.
+- ``POST /subscription/cancel`` -> stop renewals; Pro lasts until the paid period ends.
+- ``GET /subscription/update-card`` (web only) -> Paystack-hosted manage link.
+- ``POST /webhook/paystack`` -> signed Paystack events, processed in the background.
+
+When ``PAYMENTS_ENABLED`` is false the user-facing endpoints answer 503; the webhook still
+checks the signature. Logs carry ids and event names only, never emails, bodies or headers.
+"""
 import json
+import logging
+import uuid
+from datetime import datetime
+from typing import Any, Dict, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Request
-from sqlalchemy.orm import Session
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, status
+from fastapi.responses import JSONResponse
+from motor.motor_asyncio import AsyncIOMotorDatabase
 
-from app.db.session import get_db
-from app.dependencies.auth import get_current_user
-from app.models.user import User
-from app.models.payment import Payment
-from app.services.paystack import create_subscription_payment_link as paystack_link, verify_payment as paystack_verify
-from app.schemas.user import UserRead
 from app.core.config import settings
-from app.utils.logger import get_logger
-from pydantic import BaseModel
+from app.db.mongo import get_database
+from app.dependencies.auth import get_current_user
+from app.repositories.user_repository import UserInDB, UserRepository
+from app.services.paystack import PaystackClient, PaystackError, verify_signature
+from app.services.plans import is_pro_active
+from app.services.subscriptions import ACTIVE, CANCELLED, NON_RENEWING, SubscriptionService, event_key
+from app.utils.platform import PLATFORM_HEADER, client_platform_for_limits, is_app_platform
 
-# Set up logging
-logger = get_logger(__name__)
+logger = logging.getLogger(__name__)
 
 router = APIRouter()
 
-
-class CreateSubscriptionRequest(BaseModel):
-    provider: Literal["paystack"] = "paystack"
-    currency: str = "USD"
-    callback_url: str | None = None
+PURPOSE = "pro_subscription"
+PENDING_STATUSES = {"ongoing", "pending", "processing", "queued"}
 
 
-class SubscriptionResponse(BaseModel):
-    payment_url: str
-    reference: str
+# --- dependencies ----------------------------------------------------------------
+
+def require_payments() -> None:
+    if not settings.PAYMENTS_ENABLED:
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="Payments are not available")
 
 
-class VerifyPaymentRequest(BaseModel):
-    reference: str
-    provider: Literal["paystack"] = "paystack"
+def get_paystack_client() -> PaystackClient:
+    """Overridden in tests. Only reached after ``require_payments``, so the key is set."""
+    return PaystackClient(settings.PAYSTACK_SECRET_KEY, settings.PAYSTACK_BASE_URL)
 
 
-@router.post("/subscription/create", response_model=SubscriptionResponse)
-def create_pro_subscription(
-    request: CreateSubscriptionRequest,
-    current_user: User = Depends(get_current_user),
-    db: Session = Depends(get_db)
-):
-    """Create a payment link for pro-tier subscription."""
-    if current_user.is_pro and current_user.subscription_status == "active":
-        raise HTTPException(status_code=400, detail="User already has an active pro subscription")
-    
-    # Pro plan: $20/month or ₦15,000/month
-    amount = Decimal("20") if request.currency.upper() == "USD" else Decimal("15000")
-    
-    # Generate reference
-    reference = f"pro_sub_{current_user.id}_{int(datetime.utcnow().timestamp())}"
-    
-    # Create payment record
-    payment = Payment(
-        user_id=current_user.id,
-        payment_type="subscription",
-        amount=amount,
-        currency=request.currency.upper(),
-        provider=request.provider,
-        provider_ref=reference,
-        status="pending",
-        description="Pro Subscription Payment"
-    )
-    db.add(payment)
-    db.commit()
-    
-    # Create payment link
-    payment_url = paystack_link(
-        amount=amount,
-        email=current_user.email,
-        reference=reference,
-        currency="NGN" if request.currency.upper() == "NGN" else "USD",
-        callback_url=request.callback_url
-    )
-    
-    return SubscriptionResponse(payment_url=payment_url, reference=reference)
+def require_web_client(request: Request) -> None:
+    """The iOS/Android apps must never reach checkout or card entry (app-store rules)."""
+    platform = client_platform_for_limits(request.headers.get(PLATFORM_HEADER), request.headers.get("user-agent"))
+    if is_app_platform(platform):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not available in the app")
 
 
-@router.post("/subscription/verify")
-def verify_subscription_payment(
-    request: VerifyPaymentRequest,
-    current_user: User = Depends(get_current_user),
-    db: Session = Depends(get_db)
-):
-    """Verify subscription payment and activate pro tier."""
-    # Find payment record
-    payment = db.query(Payment).filter(
-        Payment.provider_ref == request.reference,
-        Payment.user_id == current_user.id
-    ).first()
-    
-    if not payment:
-        raise HTTPException(status_code=404, detail="Payment not found")
-    
-    # Verify with provider
-    result = paystack_verify(request.reference)
-    success = result.get("data", {}).get("status") == "success"
-    
-    if success:
-        # Update payment status
-        payment.status = "paid"
-        payment.updated_at = datetime.utcnow()
-        
-        # Update user subscription
-        current_user.is_pro = True
-        current_user.subscription_status = "active"
-        current_user.subscription_provider = request.provider
-        current_user.subscription_provider_id = result.get("subscription_id") or request.reference
-        current_user.subscription_start_date = datetime.utcnow()
-        current_user.subscription_end_date = datetime.utcnow() + timedelta(days=30)  # Monthly
-        current_user.subscription_updated_at = datetime.utcnow()
-        
-        db.commit()
-        
-        return {"message": "Subscription activated successfully", "is_pro": True}
-    else:
-        payment.status = "failed"
-        payment.updated_at = datetime.utcnow()
-        db.commit()
-        raise HTTPException(status_code=400, detail="Payment verification failed")
+def _paystack_failed(action: str, exc: PaystackError) -> HTTPException:
+    # PaystackError messages never contain the key; keep the client-facing detail generic anyway.
+    logger.warning("Paystack %s failed (HTTP %s)", action, exc.status_code)
+    return HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail="Payment provider error, please try again")
 
 
-@router.get("/subscription/status")
-def get_subscription_status(
-    current_user: User = Depends(get_current_user)
-):
-    """Get current user's subscription status."""
+# --- summary -------------------------------------------------------------------
+
+def subscription_summary(user: UserInDB, now: Optional[datetime] = None) -> Dict[str, Any]:
+    now = now or datetime.utcnow()
+    pro = is_pro_active(user, now)
+    end = user.subscription_end_date
+    sub_status = user.subscription_status
+    renews = pro and sub_status == ACTIVE and bool(user.paystack_subscription_code)
     return {
-        "is_pro": current_user.is_pro,
-        "subscription_status": current_user.subscription_status,
-        "subscription_provider": current_user.subscription_provider,
-        "subscription_start_date": current_user.subscription_start_date,
-        "subscription_end_date": current_user.subscription_end_date,
-        "days_remaining": (current_user.subscription_end_date - datetime.utcnow()).days if current_user.subscription_end_date else None
+        "plan": "pro" if pro else "free",
+        "status": sub_status,
+        "current_period_end": end.isoformat() if end else None,
+        "next_charge_date": end.isoformat() if (renews and end) else None,
+        "cancel_at_period_end": bool(pro and sub_status in (NON_RENEWING, CANCELLED)),
     }
 
 
-@router.get("/history")
-def get_payment_history(
-    current_user: User = Depends(get_current_user),
-    db: Session = Depends(get_db),
-    limit: int = 50,
-    offset: int = 0
+async def _reload(db: AsyncIOMotorDatabase, user: UserInDB) -> UserInDB:
+    return await UserRepository(db).get_by_id(user.id) or user
+
+
+# --- endpoints -----------------------------------------------------------------
+
+@router.post("/subscribe", dependencies=[Depends(require_payments), Depends(require_web_client)])
+async def subscribe(
+    current_user: UserInDB = Depends(get_current_user),
+    db: AsyncIOMotorDatabase = Depends(get_database),
+    paystack: PaystackClient = Depends(get_paystack_client),
 ):
-    """Get user's payment history."""
-    payments = db.query(Payment).filter(
-        Payment.user_id == current_user.id
-    ).order_by(Payment.created_at.desc()).limit(limit).offset(offset).all()
-    
-    return [
-        {
-            "id": p.id,
-            "payment_type": p.payment_type,
-            "amount": float(p.amount),
-            "currency": p.currency,
-            "provider": p.provider,
-            "provider_ref": p.provider_ref,
-            "status": p.status,
-            "description": p.description,
-            "created_at": p.created_at,
-            "updated_at": p.updated_at,
-        }
-        for p in payments
-    ]
+    if is_pro_active(current_user) and current_user.subscription_status == ACTIVE:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="You are already on Pro")
+
+    reference = f"inq_{uuid.uuid4().hex}"
+    await db.payment_attempts.insert_one({
+        "reference": reference,
+        "user_id": current_user.id,
+        "status": "initialized",
+        "created_at": datetime.utcnow(),
+    })
+    try:
+        result = await paystack.initialize(
+            email=current_user.email,
+            plan_code=settings.PAYSTACK_PLAN_CODE_NGN,
+            reference=reference,
+            callback_url=settings.PAYSTACK_CALLBACK_URL,
+            metadata={"user_id": current_user.id, "purpose": PURPOSE},
+        )
+    except PaystackError as exc:
+        await db.payment_attempts.update_one({"reference": reference}, {"$set": {"status": "failed"}})
+        raise _paystack_failed("initialize", exc)
+
+    logger.info("Paystack checkout started: user %s, reference %s", current_user.id, reference)
+    return {"authorization_url": result["authorization_url"], "reference": reference}
+
+
+@router.get("/verify/{reference}", dependencies=[Depends(require_payments)])
+async def verify_payment(
+    reference: str,
+    current_user: UserInDB = Depends(get_current_user),
+    db: AsyncIOMotorDatabase = Depends(get_database),
+    paystack: PaystackClient = Depends(get_paystack_client),
+):
+    """Paystack's callback carries ``?status=`` / ``?trxref=``; they are deliberately ignored."""
+    attempt = await db.payment_attempts.find_one({"reference": reference})
+    if not attempt or attempt.get("user_id") != current_user.id:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Payment not found")
+
+    try:
+        data = await paystack.verify(reference)
+    except PaystackError as exc:
+        raise _paystack_failed("verify", exc)
+
+    paystack_status = str(data.get("status") or "").lower()
+    if paystack_status in PENDING_STATUSES:
+        return JSONResponse(status_code=status.HTTP_202_ACCEPTED, content={"status": "pending"})
+
+    granted = False
+    if paystack_status == "success" and data.get("reference") in (None, reference):
+        granted = await SubscriptionService(db).apply_verified_charge(current_user, data)
+    attempt_status = "success" if granted else (paystack_status if paystack_status not in ("", "success") else "rejected")
+    await db.payment_attempts.update_one(
+        {"reference": reference}, {"$set": {"status": attempt_status, "verified_at": datetime.utcnow()}}
+    )
+    logger.info("Paystack verify: user %s, reference %s, result %s", current_user.id, reference, attempt_status)
+
+    summary = subscription_summary(await _reload(db, current_user))
+    summary["payment_status"] = "success" if granted else "failed"
+    return summary
+
+
+@router.get("/subscription")
+async def get_subscription(
+    current_user: UserInDB = Depends(get_current_user),
+    db: AsyncIOMotorDatabase = Depends(get_database),
+):
+    return subscription_summary(await _reload(db, current_user))
+
+
+@router.post("/subscription/cancel", dependencies=[Depends(require_payments)])
+async def cancel_subscription(
+    current_user: UserInDB = Depends(get_current_user),
+    db: AsyncIOMotorDatabase = Depends(get_database),
+    paystack: PaystackClient = Depends(get_paystack_client),
+):
+    user = await _reload(db, current_user)
+    if not user.paystack_subscription_code or not user.paystack_email_token:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="No subscription to cancel")
+    if user.subscription_status == CANCELLED:
+        return subscription_summary(user)
+
+    try:
+        await paystack.disable_subscription(user.paystack_subscription_code, user.paystack_email_token)
+    except PaystackError as exc:
+        raise _paystack_failed("disable_subscription", exc)
+
+    # End date unchanged: Pro until the paid period ends.
+    await UserRepository(db).update_paystack_subscription(user.id, subscription_status=CANCELLED)
+    logger.info("Paystack subscription cancelled: user %s, subscription %s", user.id, user.paystack_subscription_code)
+    return subscription_summary(await _reload(db, user))
+
+
+@router.get(
+    "/subscription/update-card",
+    dependencies=[Depends(require_payments), Depends(require_web_client)],
+)
+async def update_card_link(
+    current_user: UserInDB = Depends(get_current_user),
+    db: AsyncIOMotorDatabase = Depends(get_database),
+    paystack: PaystackClient = Depends(get_paystack_client),
+):
+    user = await _reload(db, current_user)
+    if not user.paystack_subscription_code:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="No subscription to update")
+    try:
+        url = await paystack.manage_link(user.paystack_subscription_code)
+    except PaystackError as exc:
+        raise _paystack_failed("manage_link", exc)
+    return {"url": url}
+
+
+# --- webhook -------------------------------------------------------------------
+
+def _event_ids(event: Dict[str, Any]) -> str:
+    name = event.get("event") if isinstance(event.get("event"), str) else "?"
+    data = event.get("data") if isinstance(event.get("data"), dict) else {}
+    return event_key(name, data) if data else name
+
+
+async def process_paystack_event(db: AsyncIOMotorDatabase, event: Dict[str, Any]) -> None:
+    """Background task. ``apply_event`` records the delivery in ``paystack_events`` itself."""
+    try:
+        await SubscriptionService(db).apply_event(event)
+    except Exception as exc:
+        # Exception text could carry payload values: log its type and the event key only.
+        logger.error("Paystack event %s processing failed (%s)", _event_ids(event), type(exc).__name__)
 
 
 @router.post("/webhook/paystack")
-async def paystack_webhook(request: Request, db: Session = Depends(get_db)):
-    """Handle Paystack webhook notifications with signature verification."""
+async def paystack_webhook(
+    request: Request,
+    background_tasks: BackgroundTasks,
+    db: AsyncIOMotorDatabase = Depends(get_database),
+):
+    """No auth and no rate limit: Paystack signs every delivery and retries on non-2xx."""
+    raw = await request.body()
+    if not verify_signature(raw, request.headers.get("x-paystack-signature"), settings.PAYSTACK_SECRET_KEY):
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid signature")
+
     try:
-        # Get raw body for signature verification
-        body = await request.body()
-        signature = request.headers.get("x-paystack-signature")
-        
-        if not signature:
-            logger.warning("Paystack webhook received without signature")
-            raise HTTPException(status_code=400, detail="Missing signature")
-        
-        # Verify webhook signature
-        if not _verify_paystack_signature(body, signature):
-            logger.warning("Paystack webhook signature verification failed")
-            raise HTTPException(status_code=400, detail="Invalid signature")
-        
-        # Parse payload
-        try:
-            payload = json.loads(body.decode('utf-8'))
-        except json.JSONDecodeError:
-            logger.error("Failed to parse Paystack webhook payload")
-            raise HTTPException(status_code=400, detail="Invalid JSON payload")
-        
-        event = payload.get("event")
-        data = payload.get("data", {})
-        
-        logger.info(f"Paystack webhook received: {event}")
-        
-        # Handle different webhook events
-        if event == "charge.success":
-            await _handle_paystack_charge_success(data, db)
-        elif event == "subscription.create":
-            await _handle_paystack_subscription_create(data, db)
-        elif event == "subscription.disable":
-            await _handle_paystack_subscription_disable(data, db)
-        else:
-            logger.info(f"Unhandled Paystack webhook event: {event}")
-        
-        return {"status": "received"}
-        
-    except HTTPException:
-        raise
-    except Exception as e:
-        logger.error(f"Error processing Paystack webhook: {str(e)}")
-        raise HTTPException(status_code=500, detail="Internal server error")
+        event = json.loads(raw)
+    except ValueError:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid JSON")
+    if not isinstance(event, dict):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid event")
 
+    # A delivery we already finished is answered without scheduling anything. The insert of the
+    # dedupe key happens once, inside apply_event.
+    name, data = event.get("event"), event.get("data")
+    if isinstance(name, str) and isinstance(data, dict) and data:
+        done = await db.paystack_events.find_one(
+            {"key": event_key(name, data), "processed_at": {"$ne": None}}, {"_id": 1}
+        )
+        if done:
+            logger.info("Paystack webhook %s: duplicate, already processed", _event_ids(event))
+            return {"status": "ok"}
 
-def _verify_paystack_signature(body: bytes, signature: str) -> bool:
-    """Verify Paystack webhook signature using HMAC-SHA512."""
-    if not settings.PAYSTACK_SECRET_KEY:
-        logger.warning("PAYSTACK_SECRET_KEY not set, skipping signature verification")
-        return True  # Allow for development/testing
-    
-    try:
-        # Compute expected signature
-        computed_signature = hmac.new(
-            settings.PAYSTACK_SECRET_KEY.encode('utf-8'),
-            body,
-            hashlib.sha512
-        ).hexdigest()
-        
-        # Compare signatures (time-safe comparison)
-        return hmac.compare_digest(signature, computed_signature)
-    except Exception as e:
-        logger.error(f"Error verifying Paystack signature: {str(e)}")
-        return False
-
-
-async def _handle_paystack_charge_success(data: dict, db: Session):
-    """Handle successful charge event from Paystack."""
-    reference = data.get("reference")
-    amount = data.get("amount", 0) / 100  # Convert from kobo to naira/dollars
-    status = data.get("status")
-    
-    if not reference:
-        logger.warning("Paystack charge.success event missing reference")
-        return
-    
-    logger.info(f"Processing successful charge for reference: {reference}")
-    
-    # Find payment record
-    payment = db.query(Payment).filter(
-        Payment.provider_ref == reference,
-        Payment.provider == "paystack"
-    ).first()
-    
-    if not payment:
-        logger.warning(f"Payment record not found for reference: {reference}")
-        return
-    
-    # Verify payment wasn't already processed
-    if payment.status == "paid":
-        logger.info(f"Payment {reference} already processed")
-        return
-    
-    # Update payment status
-    payment.status = "paid"
-    payment.updated_at = datetime.utcnow()
-    
-    # Get user and update subscription
-    user = db.query(User).filter(User.id == payment.user_id).first()
-    if not user:
-        logger.error(f"User not found for payment {reference}")
-        return
-    
-    # Activate pro subscription
-    user.is_pro = True
-    user.subscription_status = "active"
-    user.subscription_provider = "paystack"
-    user.subscription_provider_id = reference
-    user.subscription_start_date = datetime.utcnow()
-    user.subscription_end_date = datetime.utcnow() + timedelta(days=30)  # Monthly subscription
-    user.subscription_updated_at = datetime.utcnow()
-    
-    try:
-        db.commit()
-        logger.info(f"Successfully activated pro subscription for user {user.id} (payment: {reference})")
-    except Exception as e:
-        db.rollback()
-        logger.error(f"Failed to update database for payment {reference}: {str(e)}")
-        raise
-
-
-async def _handle_paystack_subscription_create(data: dict, db: Session):
-    """Handle subscription creation event from Paystack."""
-    subscription_code = data.get("subscription_code")
-    customer_email = data.get("customer", {}).get("email")
-    
-    logger.info(f"Paystack subscription created: {subscription_code} for {customer_email}")
-    
-    # Find user by email and update subscription info if needed
-    if customer_email:
-        user = db.query(User).filter(User.email == customer_email).first()
-        if user and user.subscription_provider == "paystack":
-            user.subscription_provider_id = subscription_code
-            user.subscription_updated_at = datetime.utcnow()
-            db.commit()
-
-
-async def _handle_paystack_subscription_disable(data: dict, db: Session):
-    """Handle subscription disable event from Paystack."""
-    subscription_code = data.get("subscription_code")
-    customer_email = data.get("customer", {}).get("email")
-    
-    logger.info(f"Paystack subscription disabled: {subscription_code} for {customer_email}")
-    
-    # Find user and disable subscription
-    if customer_email:
-        user = db.query(User).filter(User.email == customer_email).first()
-        if user and user.subscription_provider_id == subscription_code:
-            user.is_pro = False
-            user.subscription_status = "cancelled"
-            user.subscription_end_date = datetime.utcnow()
-            user.subscription_updated_at = datetime.utcnow()
-            db.commit()
-            logger.info(f"Disabled pro subscription for user {user.id}")
+    logger.info("Paystack webhook %s received", _event_ids(event))
+    background_tasks.add_task(process_paystack_event, db, event)
+    return {"status": "ok"}

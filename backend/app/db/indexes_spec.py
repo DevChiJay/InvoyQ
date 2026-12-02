@@ -178,6 +178,20 @@ MONGO_INDEXES = {
         }
     ],
 
+    # Paystack checkouts started by /v1/payments/subscribe. verify looks the reference up and
+    # requires it to belong to the caller.
+    "payment_attempts": [
+        {
+            "keys": [("reference", 1)],
+            "unique": True,
+            "name": "idx_payment_attempts_reference_unique"
+        },
+        {
+            "keys": [("user_id", 1), ("created_at", -1)],
+            "name": "idx_payment_attempts_user_created"
+        }
+    ],
+
     # Expo push tokens, one per device
     "push_tokens": [
         {

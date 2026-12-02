@@ -116,8 +116,12 @@ STORAGE_LOCAL_DIR=./generated
 
 ### Payment Providers
 ```env
-PAYSTACK_SECRET_KEY=your-paystack-secret-key
+PAYSTACK_SECRET_KEY=sk_test_xxx          # sk_live_ only on production
+PAYSTACK_PUBLIC_KEY=pk_test_xxx          # only used for the mixed test/live key check
+PAYSTACK_PLAN_CODE_NGN=PLN_xxx           # the NGN 15,000/month plan (see "Paystack setup" below)
 PAYSTACK_BASE_URL=https://api.paystack.co
+# PAYSTACK_CALLBACK_URL defaults to $FRONTEND_URL/dashboard/settings/billing/return
+# PAYMENTS_ENABLED is true only when the secret key and plan code are both set
 ```
 
 ### Email (for verification emails)
@@ -234,10 +238,34 @@ SMTP_FROM=noreply@invoiq.com
 
 | Method | Endpoint | Description | Auth Required |
 |--------|----------|-------------|---------------|
-| POST | `/v1/payments/subscription/create` | Create subscription | Yes |
-| POST | `/v1/payments/subscription/verify` | Verify subscription | Yes |
-| GET | `/v1/payments/subscription/status` | Get subscription status | Yes |
-| POST | `/v1/payments/webhook/paystack` | Paystack webhook | No |
+| POST | `/v1/payments/subscribe` | Start Paystack checkout → `{authorization_url, reference}` (web only; 403 for the apps; 409 if already active Pro) | Yes |
+| GET | `/v1/payments/verify/{reference}` | Verify with Paystack after the return redirect; grants Pro. 202 `{status: "pending"}` while Paystack is still processing | Yes |
+| GET | `/v1/payments/subscription` | `{plan, status, current_period_end, next_charge_date, cancel_at_period_end}` | Yes |
+| POST | `/v1/payments/subscription/cancel` | Stop renewals; Pro lasts until the paid period ends | Yes |
+| GET | `/v1/payments/subscription/update-card` | `{url}` of Paystack's manage page (web only) | Yes |
+| POST | `/v1/payments/webhook/paystack` | Paystack webhook (HMAC-SHA512 signature checked first; 401 if bad) | No |
+
+When payments are off (`PAYMENTS_ENABLED` false) subscribe/verify/cancel/update-card return
+503 `{"detail": "Payments are not available"}`. The query string Paystack appends to the
+callback (`?trxref=&reference=`) is never trusted; verify always asks Paystack.
+
+#### Paystack setup
+
+1. **Plan**: `python -m scripts.create_paystack_plan --name "InvoyQ Pro (NGN)"` (dry run), then
+   add `--apply` (test key) or `--apply --live`. Or in the Paystack dashboard: Products → Plans →
+   Create plan, NGN 15,000, interval Monthly. Put the `PLN_...` code in `PAYSTACK_PLAN_CODE_NGN`.
+   Test and live plans have different codes.
+2. **Webhook URL** (Paystack dashboard → Settings → API Keys & Webhooks):
+   - test: `https://<tunnel-or-staging>/v1/payments/webhook/paystack`
+   - live: `https://<api-host>/v1/payments/webhook/paystack`
+3. **Callback URL** (sent with each checkout; override with `PAYSTACK_CALLBACK_URL`):
+   - test: `http://localhost:3000/dashboard/settings/billing/return`
+   - live: `https://invoyq.com/dashboard/settings/billing/return`
+
+Simulate a renewal or failed renewal against a running server with
+`python -m scripts.replay_paystack_event <event.json> <webhook-url>` (signs with the configured
+`sk_test_` key only; prints the HTTP status). `pytest -m paystack_live` runs the live test-mode
+check (needs an `sk_test_` key and `PAYSTACK_PLAN_CODE_NGN`); the default `pytest` excludes it.
 
 ### Reminders
 

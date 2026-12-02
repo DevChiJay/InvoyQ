@@ -11,8 +11,9 @@ Rules (see ``SubscriptionService``):
   max(existing, next_payment_date). A new subscription code with payload status ``active``
   also sets status ``active``. It never sets ``is_pro``: granting is left to charges.
 - ``subscription.not_renew`` -> ``non-renewing``; ``subscription.disable`` -> ``cancelled``;
-  ``invoice.payment_failed`` -> ``attention``. The paid period is kept (raised to the payload's
-  ``next_payment_date`` if it carries one), so Pro lasts until it runs out and
+  ``invoice.payment_failed`` -> ``attention``. The paid period is kept (not_renew / disable raise
+  it to the payload's ``next_payment_date`` if it carries one; a failed payment never extends
+  it), so Pro lasts until it runs out and
   ``is_pro_active()`` turns it back to Free. Ignored when they name a subscription other than
   the user's current one (a late event for an old subscription), or, for a user with no stored
   subscription, unless the payload's plan is ours.
@@ -341,7 +342,13 @@ class SubscriptionService:
                         name, sub_code, user.id)
             return
         end = None
-        if current and sub_code == current and not (user.is_pro and user.subscription_end_date is None):
+        # not_renew / disable carry the paid period's end, so they may raise it. A failed renewal
+        # never extends Pro (grace is the paid period only), whatever next_payment_date it carries.
+        if (
+            name != INVOICE_PAYMENT_FAILED
+            and current and sub_code == current
+            and not (user.is_pro and user.subscription_end_date is None)
+        ):
             end = _next_payment_date(data)
         await self.users.update_paystack_subscription(user.id, end_date_at_least=end, subscription_status=status)
         logger.info("Paystack %s applied: user %s, subscription %s", name, user.id, sub_code)

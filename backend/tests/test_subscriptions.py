@@ -82,13 +82,14 @@ def subscription_event(name, email, *, code="SUB_1", customer_code="CUS_1", stat
     return {"event": name, "data": data}
 
 
-def payment_failed(email, *, code="SUB_1", customer_code="CUS_1", invoice_code="INV_1"):
+def payment_failed(email, *, code="SUB_1", customer_code="CUS_1", invoice_code="INV_1",
+                   next_payment_date="2027-01-02T10:00:00.000Z"):
     return {
         "event": "invoice.payment_failed",
         "data": {
             "invoice_code": invoice_code,
             "subscription": {"subscription_code": code, "status": "attention",
-                             "next_payment_date": "2027-01-02T10:00:00.000Z"},
+                             "next_payment_date": next_payment_date},
             "customer": {"email": email, "customer_code": customer_code},
         },
     }
@@ -219,6 +220,18 @@ async def test_payment_failed_sets_attention(db, make_user, service):
     u = await reload(db, user)
     assert u.subscription_status == "attention"
     assert u.subscription_end_date == END
+
+
+async def test_payment_failed_never_extends_end_date(db, make_user, service):
+    """A failed renewal never extends Pro: grace is the paid period only."""
+    user = await make_user()
+    await service.apply_event(charge_success(user.email))
+    await service.apply_event(subscription_create(user.email))
+    await service.apply_event(payment_failed(user.email, next_payment_date="2027-02-05T10:00:00.000Z"))
+    u = await reload(db, user)
+    assert u.subscription_status == "attention"
+    assert u.subscription_end_date == END
+    assert not is_pro_active(u, END + timedelta(seconds=1))
 
 
 async def test_events_out_of_order_and_replayed(db, make_user, service):

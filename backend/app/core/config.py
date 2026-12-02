@@ -39,7 +39,7 @@ class Settings(BaseModel):
     PAYSTACK_PUBLIC_KEY: str | None = os.getenv("PAYSTACK_PUBLIC_KEY") or None  # only used for the mixed-key check
     PAYSTACK_PLAN_CODE_NGN: str | None = os.getenv("PAYSTACK_PLAN_CODE_NGN") or None
     PAYSTACK_CALLBACK_URL: str = (
-        os.getenv("PAYSTACK_CALLBACK_URL") or f"{_FRONTEND_URL}/dashboard/settings/billing/return"
+        os.getenv("PAYSTACK_CALLBACK_URL") or f"{_FRONTEND_URL.rstrip('/')}/dashboard/settings/billing/return"
     )
     PAYSTACK_BASE_URL: str = os.getenv("PAYSTACK_BASE_URL", "https://api.paystack.co")
     PRO_PRICE_NGN_KOBO: int = int(os.getenv("PRO_PRICE_NGN_KOBO", "1500000"))  # ₦15,000 / month
