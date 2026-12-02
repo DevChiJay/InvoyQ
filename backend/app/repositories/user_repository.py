@@ -27,6 +27,11 @@ class UserInDB(UserOut):
     subscription_start_date: Optional[datetime] = None
     subscription_end_date: Optional[datetime] = None
     subscription_updated_at: Optional[datetime] = None
+
+    # Paystack subscription (internal; never part of API responses)
+    paystack_customer_code: Optional[str] = None
+    paystack_subscription_code: Optional[str] = None
+    paystack_email_token: Optional[str] = None
     
     # Business/Profile details
     avatar_url: Optional[str] = None
@@ -455,6 +460,42 @@ class UserRepository(BaseRepository[UserInDB]):
             "subscription_updated_at": now,
             "updated_at": now,
         }
+
+    async def get_by_paystack_subscription_code(self, code: str) -> Optional[UserInDB]:
+        if not code:
+            return None
+        return await self.get_one({"paystack_subscription_code": code})
+
+    async def get_by_paystack_customer_code(self, code: str) -> Optional[UserInDB]:
+        if not code:
+            return None
+        return await self.get_one({"paystack_customer_code": code})
+
+    async def update_paystack_subscription(
+        self,
+        user_id: str,
+        end_date_at_least: Optional[datetime] = None,
+        **fields,
+    ) -> bool:
+        """Write Paystack subscription fields in one atomic update.
+
+        ``end_date_at_least`` uses Mongo's ``$max`` so ``subscription_end_date`` only ever moves
+        forward: replayed or out-of-order events cannot shorten or double-extend the paid period.
+        ``subscription_provider`` is always set to "paystack".
+        """
+        now = datetime.utcnow()
+        update: dict = {
+            "$set": {
+                **fields,
+                "subscription_provider": "paystack",
+                "subscription_updated_at": now,
+                "updated_at": now,
+            }
+        }
+        if end_date_at_least is not None:
+            update["$max"] = {"subscription_end_date": end_date_at_least}
+        result = await self.collection.update_one({"_id": self._to_object_id(user_id)}, update)
+        return result.matched_count > 0
 
     async def set_pro(self, user_id: str, is_pro: bool, days: Optional[int] = None) -> Optional[UserInDB]:
         """Grant (optionally for `days` days) or revoke Pro for one user."""

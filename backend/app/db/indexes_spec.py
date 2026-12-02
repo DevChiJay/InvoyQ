@@ -33,6 +33,16 @@ MONGO_INDEXES = {
         {
             "keys": [("verified_at", -1)],
             "name": "idx_users_verified_at"  # growth job: recently verified users
+        },
+        {
+            "keys": [("paystack_subscription_code", 1)],
+            "sparse": True,
+            "name": "idx_users_paystack_subscription"  # webhook user lookup
+        },
+        {
+            "keys": [("paystack_customer_code", 1)],
+            "sparse": True,
+            "name": "idx_users_paystack_customer"  # webhook user lookup
         }
     ],
     
@@ -154,6 +164,17 @@ MONGO_INDEXES = {
             "keys": [("user_id", 1), ("message", 1)],
             "unique": True,
             "name": "idx_message_log_user_message_unique"
+        }
+    ],
+
+    # Paystack webhook deliveries already handled. Paystack events have no top-level id, so
+    # key = event + ":" + (data.id or data.subscription_code or data.invoice_code). The unique
+    # index makes a retried delivery a no-op.
+    "paystack_events": [
+        {
+            "keys": [("key", 1)],
+            "unique": True,
+            "name": "idx_paystack_events_key_unique"
         }
     ],
 
