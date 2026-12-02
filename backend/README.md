@@ -238,7 +238,7 @@ SMTP_FROM=noreply@invoiq.com
 
 | Method | Endpoint | Description | Auth Required |
 |--------|----------|-------------|---------------|
-| POST | `/v1/payments/subscribe` | Start Paystack checkout → `{authorization_url, reference}` (web only; 403 for the apps; 409 if already active Pro) | Yes |
+| POST | `/v1/payments/subscribe` | Start Paystack checkout → `{authorization_url, reference}` (web only; 403 for the apps; 409 if a Paystack subscription is `active`/`attention` or Pro is active; 409 with the open checkout's `authorization_url` if one was started in the last 10 minutes) | Yes |
 | GET | `/v1/payments/verify/{reference}` | Verify with Paystack after the return redirect; grants Pro. 202 `{status: "pending"}` while Paystack is still processing | Yes |
 | GET | `/v1/payments/subscription` | `{plan, status, current_period_end, next_charge_date, cancel_at_period_end}` | Yes |
 | POST | `/v1/payments/subscription/cancel` | Stop renewals; Pro lasts until the paid period ends | Yes |
@@ -248,6 +248,10 @@ SMTP_FROM=noreply@invoiq.com
 When payments are off (`PAYMENTS_ENABLED` false) subscribe/verify/cancel/update-card return
 503 `{"detail": "Payments are not available"}`. The query string Paystack appends to the
 callback (`?trxref=&reference=`) is never trusted; verify always asks Paystack.
+
+A user whose subscription is `non-renewing` or `cancelled` may subscribe again before their
+paid period ends. The new subscription's period starts from the new payment; the remaining
+days of the old one are not added.
 
 #### Paystack setup
 
@@ -261,6 +265,15 @@ callback (`?trxref=&reference=`) is never trusted; verify always asks Paystack.
 3. **Callback URL** (sent with each checkout; override with `PAYSTACK_CALLBACK_URL`):
    - test: `http://localhost:3000/dashboard/settings/billing/return`
    - live: `https://invoyq.com/dashboard/settings/billing/return`
+
+**Recovering a webhook that failed to process.** The webhook answers Paystack 200 before
+processing, so Paystack does not retry a failure. A failed event is kept in the
+`paystack_events_failed` collection (`key`, `event`, `data`, `error_type`, `created_at`) and
+logged as `Paystack event <key> processing failed (<ErrorType>)`. After fixing the cause, replay
+it on a test-key server with
+`python -m scripts.replay_paystack_event --failed-key <key> <webhook-url>`; the row gets
+`replayed_at` on a 2xx answer. The script only signs with an `sk_test_` key, so on production
+apply the event by hand (or with a one-off script calling `SubscriptionService.apply_event`).
 
 Simulate a renewal or failed renewal against a running server with
 `python -m scripts.replay_paystack_event <event.json> <webhook-url>` (signs with the configured

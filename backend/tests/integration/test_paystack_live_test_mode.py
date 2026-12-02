@@ -26,8 +26,10 @@ BROWSER = {"User-Agent": "Mozilla/5.0 (integration test)"}
 
 
 def _assert_test_key():
-    # Checked again right before any network call; the message never includes the key.
-    assert (settings.PAYSTACK_SECRET_KEY or "").startswith("sk_test_"), "refusing: not a Paystack test key"
+    # Checked again right before any network call. Assert on a boolean so a failure can never
+    # show the key in pytest's assertion rewrite.
+    is_test = (settings.PAYSTACK_SECRET_KEY or "").startswith("sk_test_")
+    assert is_test, "refusing: not a Paystack test key"
 
 
 @pytest.fixture
@@ -57,7 +59,8 @@ async def test_verify_unknown_reference_fails_cleanly(live, db, app_client, make
     client = PaystackClient(settings.PAYSTACK_SECRET_KEY, settings.PAYSTACK_BASE_URL)
     with pytest.raises(PaystackError) as info:
         await client.verify("inq_does_not_exist_0000")
-    assert settings.PAYSTACK_SECRET_KEY not in str(info.value)
+    leaked = (settings.PAYSTACK_SECRET_KEY or "") in str(info.value)
+    assert not leaked, "secret key leaked"
 
     user = as_user(await make_user(email="paystack-live-verify@example.com"))
     await db.payment_attempts.insert_one({"reference": "inq_does_not_exist_0000", "user_id": user.id,

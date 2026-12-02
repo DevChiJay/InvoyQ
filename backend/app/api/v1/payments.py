@@ -16,7 +16,7 @@ checks the signature. Logs carry ids and event names only, never emails, bodies 
 import json
 import logging
 import uuid
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any, Dict, Optional
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, status
@@ -29,7 +29,9 @@ from app.dependencies.auth import get_current_user
 from app.repositories.user_repository import UserInDB, UserRepository
 from app.services.paystack import PaystackClient, PaystackError, verify_signature
 from app.services.plans import is_pro_active
-from app.services.subscriptions import ACTIVE, CANCELLED, NON_RENEWING, SubscriptionService, event_key
+from app.services.subscriptions import (
+    ACTIVE, ATTENTION, CANCELLED, NON_RENEWING, SubscriptionService, event_key,
+)
 from app.utils.platform import PLATFORM_HEADER, client_platform_for_limits, is_app_platform
 
 logger = logging.getLogger(__name__)
@@ -38,6 +40,9 @@ router = APIRouter()
 
 PURPOSE = "pro_subscription"
 PENDING_STATUSES = {"ongoing", "pending", "processing", "queued"}
+# Paystack still charges these subscriptions; a second checkout would mean a double charge.
+RENEWING_STATUSES = {ACTIVE, ATTENTION}
+CHECKOUT_REUSE_WINDOW = timedelta(minutes=10)
 
 
 # --- dependencies ----------------------------------------------------------------
@@ -94,29 +99,60 @@ async def subscribe(
     db: AsyncIOMotorDatabase = Depends(get_database),
     paystack: PaystackClient = Depends(get_paystack_client),
 ):
-    if is_pro_active(current_user) and current_user.subscription_status == ACTIVE:
+    user = await _reload(db, current_user)
+    if user.paystack_subscription_code and user.subscription_status in RENEWING_STATUSES:
+        # Regardless of end date: Paystack will keep charging (or retrying) this subscription.
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="You already have a Pro subscription. Update your card, or wait for the next charge to go through.",
+        )
+    if is_pro_active(user) and user.subscription_status == ACTIVE:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="You are already on Pro")
+
+    now = datetime.utcnow()
+    recent = await db.payment_attempts.find_one(
+        {
+            "user_id": user.id,
+            "status": "initialized",
+            "created_at": {"$gte": now - CHECKOUT_REUSE_WINDOW},
+            "authorization_url": {"$type": "string"},
+        },
+        sort=[("created_at", -1)],
+    )
+    if recent:
+        return JSONResponse(
+            status_code=status.HTTP_409_CONFLICT,
+            content={
+                "detail": "A checkout is already open. Continue with it.",
+                "authorization_url": recent["authorization_url"],
+                "reference": recent["reference"],
+            },
+        )
 
     reference = f"inq_{uuid.uuid4().hex}"
     await db.payment_attempts.insert_one({
         "reference": reference,
-        "user_id": current_user.id,
+        "user_id": user.id,
         "status": "initialized",
-        "created_at": datetime.utcnow(),
+        "created_at": now,
     })
     try:
         result = await paystack.initialize(
-            email=current_user.email,
+            email=user.email,
             plan_code=settings.PAYSTACK_PLAN_CODE_NGN,
             reference=reference,
             callback_url=settings.PAYSTACK_CALLBACK_URL,
-            metadata={"user_id": current_user.id, "purpose": PURPOSE},
+            metadata={"user_id": user.id, "purpose": PURPOSE},
         )
     except PaystackError as exc:
         await db.payment_attempts.update_one({"reference": reference}, {"$set": {"status": "failed"}})
         raise _paystack_failed("initialize", exc)
 
-    logger.info("Paystack checkout started: user %s, reference %s", current_user.id, reference)
+    await db.payment_attempts.update_one(
+        {"reference": reference}, {"$set": {"authorization_url": result["authorization_url"]}}
+    )
+
+    logger.info("Paystack checkout started: user %s, reference %s", user.id, reference)
     return {"authorization_url": result["authorization_url"], "reference": reference}
 
 
@@ -214,12 +250,30 @@ def _event_ids(event: Dict[str, Any]) -> str:
 
 
 async def process_paystack_event(db: AsyncIOMotorDatabase, event: Dict[str, Any]) -> None:
-    """Background task. ``apply_event`` records the delivery in ``paystack_events`` itself."""
+    """Background task. ``apply_event`` records the delivery in ``paystack_events`` itself.
+
+    Paystack already got its 200, so it will not retry. A failure is kept in
+    ``paystack_events_failed`` (``apply_event`` has dropped the dedupe key) for
+    ``scripts/replay_paystack_event.py --failed-key``.
+    """
     try:
         await SubscriptionService(db).apply_event(event)
     except Exception as exc:
+        key = _event_ids(event)
         # Exception text could carry payload values: log its type and the event key only.
-        logger.error("Paystack event %s processing failed (%s)", _event_ids(event), type(exc).__name__)
+        logger.error("Paystack event %s processing failed (%s)", key, type(exc).__name__)
+        name = event.get("event") if isinstance(event.get("event"), str) else None
+        data = event.get("data") if isinstance(event.get("data"), dict) else {}
+        try:
+            await db.paystack_events_failed.insert_one({
+                "key": key,
+                "event": name,
+                "data": data,
+                "error_type": type(exc).__name__,
+                "created_at": datetime.utcnow(),
+            })
+        except Exception as store_exc:
+            logger.error("Paystack event %s could not be kept for replay (%s)", key, type(store_exc).__name__)
 
 
 @router.post("/webhook/paystack")

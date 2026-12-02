@@ -178,6 +178,15 @@ MONGO_INDEXES = {
         }
     ],
 
+    # Paystack webhook events whose background processing failed (Paystack will not retry
+    # after our 200). Replayed by key with scripts/replay_paystack_event.py --failed-key.
+    "paystack_events_failed": [
+        {
+            "keys": [("key", 1)],
+            "name": "idx_paystack_events_failed_key"
+        }
+    ],
+
     # Paystack checkouts started by /v1/payments/subscribe. verify looks the reference up and
     # requires it to belong to the caller.
     "payment_attempts": [

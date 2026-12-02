@@ -379,3 +379,55 @@ async def test_update_card_refused_for_app_platforms(app_client, paystack, make_
     resp = await app_client.get("/v1/payments/subscription/update-card", headers={"X-Client-Platform": "ios"})
     assert resp.status_code == 403
     assert paystack.calls == []
+
+
+# --- review fixes: no second subscription / checkout --------------------------------
+
+@pytest.mark.parametrize("sub_status,end_delta", [
+    ("attention", timedelta(days=5)),
+    ("active", timedelta(days=-3)),   # lapsed end date, but Paystack still holds an active subscription
+    ("attention", timedelta(days=-3)),
+])
+async def test_subscribe_409_with_live_paystack_subscription(app_client, paystack, make_user, as_user,
+                                                             sub_status, end_delta):
+    as_user(await make_user(is_pro=True, subscription_status=sub_status,
+                            subscription_end_date=datetime.utcnow() + end_delta,
+                            paystack_subscription_code="SUB_1", paystack_email_token="tok_1"))
+    resp = await app_client.post("/v1/payments/subscribe", headers=BROWSER)
+    assert resp.status_code == 409
+    assert "card" in resp.json()["detail"].lower()
+    assert paystack.calls == []
+
+
+@pytest.mark.parametrize("sub_status", ["cancelled", "non-renewing"])
+async def test_subscribe_allowed_when_subscription_will_not_renew(app_client, paystack, make_user, as_user,
+                                                                  sub_status):
+    as_user(await make_user(is_pro=True, subscription_status=sub_status,
+                            subscription_end_date=datetime.utcnow() + timedelta(days=5),
+                            paystack_subscription_code="SUB_1", paystack_email_token="tok_1"))
+    resp = await app_client.post("/v1/payments/subscribe", headers=BROWSER)
+    assert resp.status_code == 200
+    assert len(paystack.calls) == 1
+
+
+async def test_second_subscribe_reuses_recent_checkout(db, app_client, paystack, make_user, as_user):
+    as_user(await make_user())
+    first = await app_client.post("/v1/payments/subscribe", headers=BROWSER)
+    assert first.status_code == 200
+    second = await app_client.post("/v1/payments/subscribe", headers=BROWSER)
+    assert second.status_code == 409
+    body = second.json()
+    assert body["authorization_url"] == first.json()["authorization_url"]
+    assert body["reference"] == first.json()["reference"]
+    assert [c for c in paystack.calls if c[0] == "initialize"].__len__() == 1
+    assert await db.payment_attempts.count_documents({}) == 1
+
+
+async def test_old_checkout_does_not_block_new_one(db, app_client, paystack, make_user, as_user):
+    as_user(await make_user())
+    ref = (await app_client.post("/v1/payments/subscribe", headers=BROWSER)).json()["reference"]
+    await db.payment_attempts.update_one({"reference": ref},
+                                         {"$set": {"created_at": datetime.utcnow() - timedelta(minutes=11)}})
+    resp = await app_client.post("/v1/payments/subscribe", headers=BROWSER)
+    assert resp.status_code == 200
+    assert resp.json()["reference"] != ref

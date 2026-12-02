@@ -177,3 +177,38 @@ async def test_background_failure_is_logged_without_body(indexed, monkeypatch, c
     text = caplog.text
     assert "charge.success" in text
     assert "customer@example.com" not in text
+
+
+async def test_failed_processing_is_kept_for_replay(indexed, make_user, monkeypatch):
+    user = await make_user()
+
+    async def broken(self, data):
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr(payments_module.SubscriptionService, "_on_charge_success", broken)
+    event = charge_event(user.email, id=777)
+    await payments_module.process_paystack_event(indexed, event)
+
+    assert await indexed.paystack_events.count_documents({"key": "charge.success:777"}) == 0
+    row = await indexed.paystack_events_failed.find_one({"key": "charge.success:777"})
+    assert row["event"] == "charge.success"
+    assert row["data"]["id"] == 777
+    assert row["error_type"] == "RuntimeError"
+    assert isinstance(row["created_at"], datetime)
+
+
+async def test_replay_script_loads_failed_event_by_key(indexed, monkeypatch):
+    from scripts import replay_paystack_event as replay
+    from tests.conftest import TEST_DB_NAME
+
+    monkeypatch.setattr(settings, "MONGODB_DB_NAME", TEST_DB_NAME)
+    event = charge_event("someone@example.com", id=888)
+    await indexed.paystack_events_failed.insert_one({
+        "key": "charge.success:888", "event": "charge.success", "data": event["data"],
+        "error_type": "RuntimeError", "created_at": datetime.utcnow(),
+    })
+    body, row_id = replay._load_failed("charge.success:888")
+    assert json.loads(body) == event
+    assert row_id is not None
+    replay._mark_replayed(row_id)
+    assert replay._load_failed("charge.success:888") == (None, None)
