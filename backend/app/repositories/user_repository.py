@@ -475,15 +475,19 @@ class UserRepository(BaseRepository[UserInDB]):
         self,
         user_id: str,
         end_date_at_least: Optional[datetime] = None,
+        status_if_extended: Optional[str] = None,
         **fields,
     ) -> bool:
         """Write Paystack subscription fields in one atomic update.
 
         ``end_date_at_least`` uses Mongo's ``$max`` so ``subscription_end_date`` only ever moves
         forward: replayed or out-of-order events cannot shorten or double-extend the paid period.
-        ``subscription_provider`` is always set to "paystack".
+        ``status_if_extended`` is written as ``subscription_status`` only when this update moves the
+        end date forward (no end date yet, or an earlier one), so a retried old charge cannot
+        flip a cancelled subscription back to active. ``subscription_provider`` is always "paystack".
         """
         now = datetime.utcnow()
+        oid = self._to_object_id(user_id)
         update: dict = {
             "$set": {
                 **fields,
@@ -494,7 +498,19 @@ class UserRepository(BaseRepository[UserInDB]):
         }
         if end_date_at_least is not None:
             update["$max"] = {"subscription_end_date": end_date_at_least}
-        result = await self.collection.update_one({"_id": self._to_object_id(user_id)}, update)
+            if status_if_extended is not None:
+                extending = {
+                    "_id": oid,
+                    "$or": [
+                        {"subscription_end_date": None},
+                        {"subscription_end_date": {"$lt": end_date_at_least}},
+                    ],
+                }
+                with_status = {**update, "$set": {**update["$set"], "subscription_status": status_if_extended}}
+                result = await self.collection.update_one(extending, with_status)
+                if result.matched_count:
+                    return True
+        result = await self.collection.update_one({"_id": oid}, update)
         return result.matched_count > 0
 
     async def set_pro(self, user_id: str, is_pro: bool, days: Optional[int] = None) -> Optional[UserInDB]:

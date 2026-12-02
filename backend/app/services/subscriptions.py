@@ -4,13 +4,18 @@ Apply Paystack payments and webhook events to a user's Pro state.
 Rules (see ``SubscriptionService``):
 
 - ``charge.success`` for our plan (code ``PAYSTACK_PLAN_CODE_NGN``, ``PRO_PRICE_NGN_KOBO`` kobo,
-  NGN) -> ``is_pro``, status ``active``, end date = max(existing, paid_at + 1 calendar month).
-- ``subscription.create`` -> store subscription code + email token, end date = max(existing,
-  next_payment_date).
+  NGN) -> ``is_pro``, end date = max(existing, paid_at + 1 calendar month + 1 day buffer for
+  Paystack's renewal timing). Status becomes ``active`` only if the charge moved the end date
+  forward, so a retried old charge cannot undo a cancel.
+- ``subscription.create`` -> store subscription code + email token; for our plan, end date =
+  max(existing, next_payment_date). A new subscription code with payload status ``active``
+  also sets status ``active``. It never sets ``is_pro``: granting is left to charges.
 - ``subscription.not_renew`` -> ``non-renewing``; ``subscription.disable`` -> ``cancelled``;
-  ``invoice.payment_failed`` -> ``attention``. End date unchanged, so Pro lasts until the paid
-  period runs out and ``is_pro_active()`` turns it back to Free. These are ignored when they
-  name a subscription other than the user's current one (a late event for an old subscription).
+  ``invoice.payment_failed`` -> ``attention``. The paid period is kept (raised to the payload's
+  ``next_payment_date`` if it carries one), so Pro lasts until it runs out and
+  ``is_pro_active()`` turns it back to Free. Ignored when they name a subscription other than
+  the user's current one (a late event for an old subscription), or, for a user with no stored
+  subscription, unless the payload's plan is ours.
 
 End dates only move forward (Mongo ``$max``), and each delivery is recorded in
 ``paystack_events`` under a unique key, so retried and out-of-order deliveries are safe.
@@ -23,9 +28,10 @@ import calendar
 import hashlib
 import json
 import logging
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any, Callable, Dict, Optional, Union
 
+from bson import ObjectId
 from motor.motor_asyncio import AsyncIOMotorDatabase
 from pymongo.errors import DuplicateKeyError
 
@@ -38,7 +44,8 @@ ACTIVE = "active"
 NON_RENEWING = "non-renewing"
 ATTENTION = "attention"
 CANCELLED = "cancelled"
-COMPLETED = "completed"  # reserved; not set by any event yet
+
+RENEWAL_BUFFER = timedelta(days=1)
 
 CHARGE_SUCCESS = "charge.success"
 SUBSCRIPTION_CREATE = "subscription.create"
@@ -93,7 +100,11 @@ def _plan_code(data: Dict[str, Any]) -> Optional[str]:
     plan = data.get("plan")
     if isinstance(plan, str) and plan:
         return plan
-    code = _dict(plan).get("plan_code") or _dict(data.get("plan_object")).get("plan_code")
+    code = (
+        _dict(plan).get("plan_code")
+        or _dict(data.get("plan_object")).get("plan_code")
+        or _dict(_dict(data.get("subscription")).get("plan")).get("plan_code")  # invoice.* events
+    )
     return code if isinstance(code, str) and code else None
 
 
@@ -109,7 +120,22 @@ def _paid_at(data: Dict[str, Any]) -> Optional[datetime]:
 
 
 def _next_payment_date(data: Dict[str, Any]) -> Optional[datetime]:
-    return parse_paystack_datetime(data.get("next_payment_date"))
+    """``data.next_payment_date`` (subscription.*) or ``data.subscription.next_payment_date`` (invoice.*)."""
+    return parse_paystack_datetime(
+        data.get("next_payment_date") or _dict(data.get("subscription")).get("next_payment_date")
+    )
+
+
+def _metadata_user_id(data: Dict[str, Any]) -> Optional[str]:
+    """``data.metadata.user_id`` set at initialize. Paystack may echo metadata as a JSON string."""
+    metadata = data.get("metadata")
+    if isinstance(metadata, str):
+        try:
+            metadata = json.loads(metadata)
+        except ValueError:
+            return None
+    user_id = _dict(metadata).get("user_id")
+    return user_id if isinstance(user_id, str) and ObjectId.is_valid(user_id) else None
 
 
 def _email_token(data: Dict[str, Any]) -> Optional[str]:
@@ -130,8 +156,12 @@ def _is_our_pro_charge(data: Dict[str, Any]) -> bool:
     return (
         amount == settings.PRO_PRICE_NGN_KOBO
         and str(data.get("currency") or "").upper() == "NGN"
-        and _plan_code(data) == settings.PAYSTACK_PLAN_CODE_NGN
+        and _is_our_plan(_plan_code(data))
     )
+
+
+def _is_our_plan(code: Optional[str]) -> bool:
+    return bool(code) and code == settings.PAYSTACK_PLAN_CODE_NGN
 
 
 def event_key(name: str, data: Dict[str, Any]) -> str:
@@ -212,9 +242,16 @@ class SubscriptionService:
             INVOICE_PAYMENT_FAILED: lambda d: self._on_status_change(INVOICE_PAYMENT_FAILED, d, ATTENTION),
         }
 
-    async def _find_user(self, data: Dict[str, Any]) -> Optional[UserInDB]:
-        """By subscription code, then customer code, then customer email."""
+    async def _find_user(self, data: Dict[str, Any], use_metadata: bool = False) -> Optional[UserInDB]:
+        """By ``metadata.user_id`` (charges only), then subscription code, then customer code,
+        then customer email."""
         email, customer_code = _customer(data)
+        if use_metadata:
+            user_id = _metadata_user_id(data)
+            if user_id:
+                user = await self.users.get_by_id(user_id)
+                if user:
+                    return user
         sub_code = _subscription_code(data)
         if sub_code:
             user = await self.users.get_by_paystack_subscription_code(sub_code)
@@ -225,27 +262,39 @@ class SubscriptionService:
             if user:
                 return user
         if email:
-            return await self.users.get_by_email(email)
+            user = await self.users.get_by_email(email)
+            if user and customer_code and user.paystack_customer_code and user.paystack_customer_code != customer_code:
+                logger.info(
+                    "Paystack customer %s matched user %s by email; replaces stored customer %s",
+                    customer_code, user.id, user.paystack_customer_code,
+                )
+            return user
         return None
 
     async def _grant_from_charge(self, user: UserInDB, data: Dict[str, Any]) -> None:
         _, customer_code = _customer(data)
         paid_at = _paid_at(data) or self.now()
-        fields: Dict[str, Any] = {"is_pro": True, "subscription_status": ACTIVE}
+        fields: Dict[str, Any] = {"is_pro": True}
         if customer_code:
             fields["paystack_customer_code"] = customer_code
-        end = add_one_month(paid_at)
         if user.is_pro and user.subscription_end_date is None:
             # An admin grant with no end date: setting one would shorten it.
-            end = None
-        await self.users.update_paystack_subscription(user.id, end_date_at_least=end, **fields)
+            await self.users.update_paystack_subscription(user.id, subscription_status=ACTIVE, **fields)
+        else:
+            # Status "active" only if this charge extends the period (not a retried old one).
+            await self.users.update_paystack_subscription(
+                user.id,
+                end_date_at_least=add_one_month(paid_at) + RENEWAL_BUFFER,
+                status_if_extended=ACTIVE,
+                **fields,
+            )
         logger.info("Paystack charge applied: user %s, reference %s", user.id, data.get("reference"))
 
     async def _on_charge_success(self, data: Dict[str, Any]) -> None:
         if not _is_our_pro_charge(data):
             logger.info("Paystack charge.success %s is not a Pro charge; ignored", data.get("id"))
             return
-        user = await self._find_user(data)
+        user = await self._find_user(data, use_metadata=True)
         if not user:
             logger.info("Paystack charge.success %s: no matching user; ignored", data.get("id"))
             return
@@ -268,7 +317,10 @@ class SubscriptionService:
             fields["paystack_email_token"] = token
         if customer_code:
             fields["paystack_customer_code"] = customer_code
-        end = _next_payment_date(data)
+        if sub_code != user.paystack_subscription_code and str(data.get("status") or "").lower() == ACTIVE:
+            fields["subscription_status"] = ACTIVE
+        # Only our plan may raise the end date; never set is_pro here (charges grant Pro).
+        end = _next_payment_date(data) if _is_our_plan(plan) else None
         if user.is_pro and user.subscription_end_date is None:
             end = None
         await self.users.update_paystack_subscription(user.id, end_date_at_least=end, **fields)
@@ -284,5 +336,12 @@ class SubscriptionService:
         if current and sub_code and sub_code != current:
             logger.info("Paystack %s for old subscription %s (user %s); ignored", name, sub_code, user.id)
             return
-        await self.users.update_paystack_subscription(user.id, subscription_status=status)
+        if not current and not _is_our_plan(_plan_code(data)):
+            logger.info("Paystack %s %s: user %s has no subscription and plan is not ours; ignored",
+                        name, sub_code, user.id)
+            return
+        end = None
+        if current and sub_code == current and not (user.is_pro and user.subscription_end_date is None):
+            end = _next_payment_date(data)
+        await self.users.update_paystack_subscription(user.id, end_date_at_least=end, subscription_status=status)
         logger.info("Paystack %s applied: user %s, subscription %s", name, user.id, sub_code)
