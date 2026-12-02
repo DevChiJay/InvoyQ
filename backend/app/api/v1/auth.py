@@ -1,5 +1,6 @@
 from datetime import datetime, timedelta
 from typing import Optional
+import asyncio
 import secrets
 
 from fastapi import APIRouter, Depends, HTTPException, status, Header
@@ -17,6 +18,7 @@ from app.core.security import verify_password, get_password_hash
 from app.services.email import email_service
 from app.core.rate_limiter import auth_rate_limiter, password_reset_rate_limiter
 from app.utils.platform import PLATFORM_HEADER, resolve_platform
+from app.jobs.nudges import send_welcome_now
 
 router = APIRouter()
 
@@ -28,6 +30,15 @@ def create_access_token(data: dict, expires_delta: Optional[timedelta] = None):
     expire = datetime.utcnow() + (expires_delta or timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES))
     to_encode.update({"exp": expire})
     return jwt.encode(to_encode, settings.SECRET_KEY, algorithm=settings.ALGORITHM)
+
+
+async def _send_welcome(db: AsyncIOMotorDatabase, user_id: str) -> None:
+    """Welcome email right after verification. Never fails the request; the job retries if
+    this fails before the message is claimed."""
+    try:
+        await send_welcome_now(db, user_id)
+    except Exception:
+        logger.exception("Welcome email for user %s failed", user_id)
 
 
 def generate_verification_token() -> str:
@@ -155,6 +166,7 @@ async def verify_email(token: str, db: AsyncIOMotorDatabase = Depends(get_databa
     
     # Mark user as verified
     await user_repo.verify_email(user.id)
+    await _send_welcome(db, user.id)
     
     return {
         "message": "Email verified successfully! You can now log in.",
@@ -250,14 +262,18 @@ async def _find_or_create_google_user(user_repo: UserRepository, id_info: dict, 
             update_data["oauth_provider_id"] = google_user_id
         if not user.avatar_url and avatar_url:
             update_data["avatar_url"] = avatar_url
-        if not user.is_verified:
+        newly_verified = not user.is_verified
+        if newly_verified:
             update_data["is_verified"] = True  # Google verified the email (checked above)
+            update_data["verified_at"] = datetime.utcnow()
         if update_data:
             await user_repo.update(user.id, update_data)
             user = await user_repo.get_by_id(user.id)
+        if newly_verified:
+            await _send_welcome(user_repo.db, user.id)
         return user
 
-    return await user_repo.create_user(
+    user = await user_repo.create_user(
         email=email,
         full_name=full_name,
         oauth_provider="google",
@@ -266,7 +282,9 @@ async def _find_or_create_google_user(user_repo: UserRepository, id_info: dict, 
         is_verified=True,
         hashed_password=None,  # No password for OAuth users until they set one
         registration_source=registration_source,
-    )
+    )  # created verified, so verified_at is now
+    await _send_welcome(user_repo.db, user.id)
+    return user
 
 
 @router.get("/google/login")
@@ -506,10 +524,11 @@ async def request_password_reset(
     try:
         # Use mobile app deep link for password reset
         reset_url = f"{settings.FRONTEND_URL}/reset-password?token={reset_token}"
-        await email_service.send_password_reset_email(
+        await asyncio.to_thread(
+            email_service.send_password_reset_email,
             to_email=user.email,
             user_name=user.full_name,
-            reset_url=reset_url
+            reset_url=reset_url,
         )
     except Exception as e:
         print(f"Failed to send password reset email: {e}")

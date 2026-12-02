@@ -58,6 +58,14 @@ class UserInDB(UserOut):
     # "How did you hear about InvoyQ?"
     referral_source: Optional[str] = None
     referral_source_other: Optional[str] = None
+
+    # Growth messages
+    verified_at: Optional[datetime] = None  # set when the email is verified (signup time for Google users)
+    growth_email_opt_out: bool = False
+    growth_email_opt_out_at: Optional[datetime] = None
+    push_opt_out: bool = False
+    review_prompt_requested_at: Optional[datetime] = None
+    invoice_share_count: int = 0
     
     class Config:
         populate_by_name = True
@@ -188,6 +196,7 @@ class UserRepository(BaseRepository[UserInDB]):
                 registration_source="ios"
             )
         """
+        now = datetime.utcnow()
         doc = {
             "email": normalize_email(email),
             "full_name": full_name,
@@ -202,8 +211,11 @@ class UserRepository(BaseRepository[UserInDB]):
             "registration_source": registration_source,
             "referral_source": referral_source,
             "referral_source_other": referral_source_other,
-            "created_at": datetime.utcnow(),
-            "updated_at": datetime.utcnow()
+            "verified_at": now if is_verified else None,
+            "growth_email_opt_out": False,
+            "push_opt_out": False,
+            "created_at": now,
+            "updated_at": now
         }
         
         result = await self.collection.insert_one(doc)
@@ -236,7 +248,7 @@ class UserRepository(BaseRepository[UserInDB]):
     
     async def verify_email(self, user_id: str) -> Optional[UserInDB]:
         """
-        Mark user's email as verified and clear verification token.
+        Mark user's email as verified (recording verified_at) and clear verification token.
         
         Args:
             user_id: User ID
@@ -249,6 +261,7 @@ class UserRepository(BaseRepository[UserInDB]):
             {
                 "$set": {
                     "is_verified": True,
+                    "verified_at": datetime.utcnow(),
                     "updated_at": datetime.utcnow()
                 },
                 "$unset": {
@@ -265,6 +278,19 @@ class UserRepository(BaseRepository[UserInDB]):
         result["_id"] = str(result["_id"])
         return UserInDB(**result)
     
+    async def set_growth_email_opt_out(self, user_id: str, opt_out: bool) -> bool:
+        """Turn growth emails off (unsubscribe link) or back on. False if the user doesn't exist."""
+        now = datetime.utcnow()
+        result = await self.collection.update_one(
+            {"_id": self._to_object_id(user_id)},
+            {"$set": {
+                "growth_email_opt_out": opt_out,
+                "growth_email_opt_out_at": now if opt_out else None,
+                "updated_at": now,
+            }},
+        )
+        return result.matched_count > 0
+
     async def update_subscription(
         self,
         user_id: str,

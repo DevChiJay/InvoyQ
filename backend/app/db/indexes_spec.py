@@ -29,6 +29,10 @@ MONGO_INDEXES = {
         {
             "keys": [("created_at", -1)],
             "name": "idx_users_created"  # admin stats date ranges
+        },
+        {
+            "keys": [("verified_at", -1)],
+            "name": "idx_users_verified_at"  # growth job: recently verified users
         }
     ],
     
@@ -140,6 +144,29 @@ MONGO_INDEXES = {
             "keys": [("user_id", 1), ("period", 1)],
             "unique": True,
             "name": "idx_usage_user_period_unique"
+        }
+    ],
+
+    # Growth messages: one row per (user, message). The unique index is what stops two
+    # overlapping job runs from sending the same message twice.
+    "message_log": [
+        {
+            "keys": [("user_id", 1), ("message", 1)],
+            "unique": True,
+            "name": "idx_message_log_user_message_unique"
+        }
+    ],
+
+    # Expo push tokens, one per device
+    "push_tokens": [
+        {
+            "keys": [("token", 1)],
+            "unique": True,
+            "name": "idx_push_tokens_token_unique"
+        },
+        {
+            "keys": [("user_id", 1)],
+            "name": "idx_push_tokens_user"
         }
     ],
 

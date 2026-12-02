@@ -76,3 +76,39 @@ def as_user():
 
     yield _as
     app.dependency_overrides.pop(get_current_user, None)
+
+
+class _FakeSMTP:
+    """Stands in for smtplib.SMTP / SMTP_SSL: records messages instead of sending them."""
+
+    outbox: list = []
+
+    def __init__(self, *args, **kwargs):
+        pass
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+    def starttls(self):
+        pass
+
+    def login(self, *args):
+        pass
+
+    def send_message(self, msg):
+        type(self).outbox.append(msg)
+
+
+@pytest.fixture
+def smtp_outbox(monkeypatch):
+    """Patch SMTP in the email service; returns the list of sent email.message.Message objects."""
+    import app.services.email as email_module
+
+    outbox: list = []
+    fake = type("FakeSMTP", (_FakeSMTP,), {"outbox": outbox})
+    monkeypatch.setattr(email_module.smtplib, "SMTP", fake)
+    monkeypatch.setattr(email_module.smtplib, "SMTP_SSL", fake)
+    return outbox

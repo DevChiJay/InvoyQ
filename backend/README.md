@@ -378,6 +378,25 @@ docker-compose logs -f backend
 
 9. **Email**: Configure SMTP settings for email verification (Gmail, SendGrid, etc.)
 
+## ✉️ Growth emails
+
+Welcome email on verification, then two first-invoice nudges (24 h and 72 h after verification) for users with no invoices, by email and (if the app registered a push token) push. Rules: Africa/Lagos send window `GROWTH_SEND_WINDOW` (default `09-19`), at most one message per user per Lagos day, nothing after day 7 or once the user has any invoice (soft-deleted ones count). Every message is claimed in the `message_log` collection (unique on user + message) before sending, so overlapping runs never double-send, and nothing is retried.
+
+Settings: `GROWTH_EMAILS_ENABLED` (master switch, default off; also gates the inline welcome), `PUSH_ENABLED` (push needs both), `EXPO_ACCESS_TOKEN` (optional), `GROWTH_SHIP_DATE` (`YYYY-MM-DD`; users verified earlier are left alone; unset = nobody gets anything), `APP_BASE_URL` (unsubscribe links) and `FRONTEND_URL` (buttons, `/go/new-invoice`).
+
+The job runs from cron every 15 minutes (adjust the path; `logs/` must exist):
+
+```cron
+*/15 * * * * cd /var/www/…/backend && ../../backend/venv/bin/python -m app.jobs.nudges >> logs/nudges.log 2>&1
+```
+
+```bash
+python -m app.jobs.nudges --dry-run            # what is due now; claims and sends nothing
+python -m app.jobs.nudges --backfill-nudge2    # once, on ship day: Nudge 2 to users verified in the last 14 days with no invoices
+```
+
+Emails carry `List-Unsubscribe` / `List-Unsubscribe-Post` (one-click, `POST /v1/growth/unsubscribe?token=…`); the footer link (`GET`) opts out and redirects to `/unsubscribed`. Users can also switch `growth_email_opt_out` / `push_opt_out` via `PATCH /v1/me`. Verification, password-reset and reminder emails ignore the opt-out.
+
 ## 📝 API Response Examples
 
 ### Authentication
