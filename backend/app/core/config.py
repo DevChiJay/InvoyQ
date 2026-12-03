@@ -51,6 +51,8 @@ class Settings(BaseModel):
     GROWTH_SEND_WINDOW: str = os.getenv("GROWTH_SEND_WINDOW", "09-19")  # Africa/Lagos hours, "start-end"
     # Users verified before this date (YYYY-MM-DD) get no welcome email / nudge 1.
     GROWTH_SHIP_DATE: date | None = os.getenv("GROWTH_SHIP_DATE") or None
+    # Screenshot shown in nudge 1; the email has no image while this is empty.
+    GROWTH_NUDGE1_IMAGE_URL: str = os.getenv("GROWTH_NUDGE1_IMAGE_URL", "").strip()
     
     # Email/SMTP settings for email verification
     SMTP_HOST: str = os.getenv("SMTP_HOST", "smtp.gmail.com")

@@ -104,7 +104,7 @@ def first_name(full_name: str | None) -> str:
 def render_email(message: MessageKey, name: str, unsubscribe_url: str) -> EmailContent:
     copy = _COPY[message]
     link = new_invoice_link()
-    image_url = f"{_frontend()}/email/nudge1.png"
+    image_url = settings.GROWTH_NUDGE1_IMAGE_URL
 
     # Plain text
     text = [f"Hi {name},", ""]
@@ -121,7 +121,7 @@ def render_email(message: MessageKey, name: str, unsubscribe_url: str) -> EmailC
     if copy.steps:
         items = "".join(f'<li style="margin:0 0 8px;">{escape(s)}</li>' for s in copy.steps)
         html.append(f'<ol style="{p_style}padding-left:22px;">{items}</ol>')
-    if copy.image_alt:
+    if copy.image_alt and image_url:
         html.append(
             f'<p style="margin:0 0 16px;"><img src="{escape(image_url)}" alt="{escape(copy.image_alt)}" '
             'width="520" style="display:block;max-width:100%;height:auto;border:1px solid #e5e7eb;'

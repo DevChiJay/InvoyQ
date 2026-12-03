@@ -90,6 +90,20 @@ def test_every_email_has_the_footer_and_the_button():
         assert "<Ada>" not in content.html and "&lt;Ada&gt;" in content.html  # names are escaped
 
 
+def test_nudge1_has_no_image_unless_the_url_is_set(monkeypatch):
+    url = "https://api.example/v1/growth/unsubscribe?token=t"
+    monkeypatch.setattr(settings, "GROWTH_NUDGE1_IMAGE_URL", "")
+    assert "<img" not in render_email("nudge1", "Ada", url).html
+
+    image = "https://invoyq.com/email/nudge1.png"
+    monkeypatch.setattr(settings, "GROWTH_NUDGE1_IMAGE_URL", image)
+    html = render_email("nudge1", "Ada", url).html
+    assert f'<img src="{image}" alt="The Extract with AI sheet with a pasted order and the filled-in invoice"' in html
+    # Only nudge 1 carries it.
+    for key in ("welcome", "nudge2", "nudge2_backfill"):
+        assert "<img" not in render_email(key, "Ada", url).html
+
+
 async def test_transactional_mail_ignores_opt_out(db, app_client, make_user, smtp_outbox):
     await make_user(email="reset@example.com", growth_email_opt_out=True)
     await make_user(email="unverified@example.com", is_verified=False, growth_email_opt_out=True)
