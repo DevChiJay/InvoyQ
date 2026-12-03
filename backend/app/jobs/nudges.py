@@ -4,7 +4,8 @@ Run every 15 minutes from cron:
 
     python -m app.jobs.nudges                     # regular schedule
     python -m app.jobs.nudges --dry-run           # print what is due, claim/send nothing
-    python -m app.jobs.nudges --backfill-nudge2   # once, on ship day
+    python -m app.jobs.nudges --backfill-nudge2   # once, on ship day, inside the send window
+    python -m app.jobs.nudges --backfill-nudge2 --force   # run outside the send window
 
 Nothing is sent unless GROWTH_EMAILS_ENABLED is true; push also needs PUSH_ENABLED.
 
@@ -17,7 +18,7 @@ attempt raised or Expo returned ticket errors (other than DeviceNotRegistered). 
 
 import argparse
 import asyncio
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, time, timedelta, timezone
 from typing import Awaitable, Callable
 
 from bson import ObjectId
@@ -29,7 +30,7 @@ from app.repositories.message_log_repository import MessageLogRepository
 from app.repositories.push_token_repository import PushTokenRepository
 from app.services.email import email_service
 from app.services.growth.messages import EmailContent, first_name, push_content, render_email
-from app.services.growth.schedule import STOP_AFTER, MessageKey, UserFacts, due_message, parse_window
+from app.services.growth.schedule import LAGOS, STOP_AFTER, MessageKey, UserFacts, due_message, parse_window
 from app.services.growth.unsubscribe import unsubscribe_url
 from app.services.push import PushResult, send_push
 from app.utils.logger import get_logger
@@ -191,6 +192,24 @@ async def send_welcome_now(
     return status is not None
 
 
+def _ship_day_start_utc(ship_date: date) -> datetime:
+    """Start of ``ship_date`` in Lagos time, as naive UTC."""
+    return datetime.combine(ship_date, time.min, tzinfo=LAGOS).astimezone(timezone.utc).replace(tzinfo=None)
+
+
+def backfill_blocked(now: datetime, force: bool = False) -> str | None:
+    """Why the backfill must not run now (no ship date, or outside the Lagos send window), else None."""
+    if settings.GROWTH_SHIP_DATE is None:
+        return "GROWTH_SHIP_DATE is not set"
+    if force:
+        return None
+    start, end = parse_window(settings.GROWTH_SEND_WINDOW)
+    hour = now.replace(tzinfo=timezone.utc).astimezone(LAGOS).hour
+    if not (start <= hour < end):
+        return f"outside the send window ({settings.GROWTH_SEND_WINDOW} Lagos time); wait or pass --force"
+    return None
+
+
 async def run_backfill(
     db: AsyncIOMotorDatabase,
     now: datetime,
@@ -198,23 +217,31 @@ async def run_backfill(
     email_sender: EmailSender | None = None,
     push_sender: PushSender | None = None,
     dry_run: bool = False,
+    force: bool = False,
 ) -> dict[str, int]:
-    """One-off Nudge 2 for users verified (or, for old rows, created) in the last 14 days with no
-    invoices and no growth messages yet. Also records welcome/nudge1/nudge2 as skipped for them so
-    the regular schedule sends nothing else. Safe to run twice.
+    """One-off Nudge 2 for users verified (or, for old rows, created) in the last 14 days and before
+    GROWTH_SHIP_DATE (Lagos) with no invoices and no growth messages yet. Users who verified on or
+    after ship day belong to the regular schedule and still get their welcome. Also records
+    welcome/nudge1/nudge2 as skipped for the backfilled users so the regular schedule sends
+    nothing else. Email opt-outs stay in: ``_deliver`` skips only their email, so push still goes.
+    Refuses outside the Lagos send window unless ``force`` (a dry run is always allowed).
+    Safe to run twice.
     Returns {final status: users}; a dry run reports {"due": users}."""
     summary: Summary = {}
     if not dry_run and not settings.GROWTH_EMAILS_ENABLED:
         return {}
+    if backfill_blocked(now, force=force or dry_run) is not None:
+        return {}
     since = now - BACKFILL_SINCE
+    before = min(now, _ship_day_start_utc(settings.GROWTH_SHIP_DATE))
+    in_range = {"$gte": since, "$lt": before}
     cursor = db.users.find(
         {
             "is_verified": True,
             "is_active": {"$ne": False},
-            "growth_email_opt_out": {"$ne": True},
             "$or": [
-                {"verified_at": {"$gte": since, "$lte": now}},
-                {"verified_at": None, "created_at": {"$gte": since, "$lte": now}},
+                {"verified_at": in_range},
+                {"verified_at": None, "created_at": in_range},
             ],
         },
         _USER_FIELDS,
@@ -260,7 +287,7 @@ async def _ensure_indexes(db: AsyncIOMotorDatabase) -> None:
             await db[name].create_index(spec["keys"], **options)
 
 
-async def _main(backfill: bool, dry_run: bool) -> None:
+async def _main(backfill: bool, dry_run: bool, force: bool = False) -> None:
     client = AsyncIOMotorClient(settings.MONGODB_URI, serverSelectionTimeoutMS=5000)
     db = client[settings.MONGODB_DB_NAME]
     started = datetime.now(timezone.utc).replace(tzinfo=None)
@@ -269,11 +296,16 @@ async def _main(backfill: bool, dry_run: bool) -> None:
         if not dry_run and not settings.GROWTH_EMAILS_ENABLED:
             print(f"{prefix}: GROWTH_EMAILS_ENABLED is false, nothing sent")
             return
+        if backfill and not dry_run:
+            reason = backfill_blocked(started, force=force)
+            if reason:
+                print(f"{prefix} backfill: refused, {reason}")
+                return
         if not dry_run:
             await _ensure_indexes(db)
         mode = " (dry run, nothing claimed or sent)" if dry_run else ""
         if backfill:
-            summary = {"nudge2_backfill": await run_backfill(db, started, dry_run=dry_run)}
+            summary = {"nudge2_backfill": await run_backfill(db, started, dry_run=dry_run, force=force)}
         else:
             summary = await run_once(db, started, dry_run=dry_run)
         print(f"{prefix}{' backfill' if backfill else ''}{mode}: {_format(summary)}")
@@ -285,8 +317,9 @@ def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(prog="python -m app.jobs.nudges", description=__doc__.split("\n")[0])
     parser.add_argument("--backfill-nudge2", action="store_true", help="one-off Nudge 2 backfill (ship day)")
     parser.add_argument("--dry-run", action="store_true", help="print counts only; claim and send nothing")
+    parser.add_argument("--force", action="store_true", help="let --backfill-nudge2 run outside the Lagos send window")
     args = parser.parse_args(argv)
-    asyncio.run(_main(args.backfill_nudge2, args.dry_run))
+    asyncio.run(_main(args.backfill_nudge2, args.dry_run, args.force))
 
 
 if __name__ == "__main__":

@@ -354,20 +354,25 @@ async def _backfill_users(make_user, db):
     await add_invoice(db, has_invoice.id, is_deleted=True)
     opted_out = await make_user(verified_at=BACKFILL_NOW - timedelta(days=2), growth_email_opt_out=True)
     unverified = await make_user(is_verified=False)
-    return recent, old_row, too_old, has_invoice, opted_out, unverified
+    return recent, old_row, too_old, has_invoice, unverified, opted_out
 
 
 async def test_backfill_targets_only_last_14_days_with_zero_invoices(db, make_user):
-    recent, old_row, *others = await _backfill_users(make_user, db)
+    recent, old_row, *others, opted_out = await _backfill_users(make_user, db)
     email = FakeEmail()
 
-    assert await run_backfill(db, BACKFILL_NOW, email_sender=email, push_sender=FakePush()) == {"sent": 2}
+    # the opted-out user is backfilled too (no email, no push token here, so only skipped)
+    assert await run_backfill(db, BACKFILL_NOW, email_sender=email, push_sender=FakePush()) == {
+        "sent": 2,
+        "skipped": 1,
+    }
 
     assert sorted(email.sent) == sorted(
         [(recent.email, "Prefer to type it in yourself?"), (old_row.email, "Prefer to type it in yourself?")]
     )
     for other in others:
         assert await log_rows(db, other.id) == {}
+    assert (await log_rows(db, opted_out.id))["nudge2_backfill"]["status"] == "skipped"
 
 
 async def test_backfill_is_idempotent(db, make_user):
@@ -381,16 +386,16 @@ async def test_backfill_is_idempotent(db, make_user):
 async def test_backfill_dry_run_claims_nothing(db, make_user):
     await _backfill_users(make_user, db)
     email = FakeEmail()
-    assert await run_backfill(db, BACKFILL_NOW, email_sender=email, push_sender=FakePush(), dry_run=True) == {"due": 2}
+    assert await run_backfill(db, BACKFILL_NOW, email_sender=email, push_sender=FakePush(), dry_run=True) == {"due": 3}
     assert email.sent == [] and await db.message_log.count_documents({}) == 0
 
 
 async def test_backfilled_user_gets_nothing_else(db, make_user, monkeypatch):
-    # Ship date in the past so even the regular schedule would consider this user
-    monkeypatch.setattr(settings, "GROWTH_SHIP_DATE", date(2026, 11, 1))
-    user = await make_user(verified_at=BACKFILL_NOW - timedelta(hours=2))
+    user = await make_user(verified_at=BACKFILL_NOW - timedelta(hours=14))  # 20:00 Lagos the day before ship day
     email = FakeEmail()
     await run_backfill(db, BACKFILL_NOW, email_sender=email, push_sender=FakePush())
+    # Ship date moved back so even the regular schedule would consider this user
+    monkeypatch.setattr(settings, "GROWTH_SHIP_DATE", date(2026, 11, 1))
 
     for days in range(1, 8):
         await run_once(db, BACKFILL_NOW + timedelta(days=days), email_sender=email, push_sender=FakePush())
@@ -403,3 +408,74 @@ async def test_backfilled_user_gets_nothing_else(db, make_user, monkeypatch):
         "nudge1": "skipped",
         "nudge2": "skipped",
     }
+
+
+async def test_backfill_leaves_users_verified_on_ship_day_to_the_welcome(db, make_user):
+    # ship day is 2026-12-01 Lagos; Lagos midnight is 2026-11-30 23:00 UTC
+    before = await make_user(verified_at=datetime(2026, 11, 30, 22, 59))
+    on_ship_day = await make_user(verified_at=datetime(2026, 11, 30, 23, 0))  # 00:00 Lagos on ship day
+    today = await make_user(verified_at=BACKFILL_NOW - timedelta(hours=3))  # 08:00 Lagos on ship day
+    old_row_today = await make_user()  # no verified_at; created today
+    await db.users.update_one(
+        {"_id": ObjectId(old_row_today.id)}, {"$set": {"created_at": BACKFILL_NOW}, "$unset": {"verified_at": ""}}
+    )
+    email = FakeEmail()
+
+    assert await run_backfill(db, BACKFILL_NOW, email_sender=email, push_sender=FakePush()) == {"sent": 1}
+
+    assert [to for to, _ in email.sent] == [before.email]
+    for user in (on_ship_day, today, old_row_today):
+        assert await log_rows(db, user.id) == {}
+
+
+async def test_backfill_without_ship_date_does_nothing(db, make_user, monkeypatch):
+    monkeypatch.setattr(settings, "GROWTH_SHIP_DATE", None)
+    await make_user(verified_at=BACKFILL_NOW - timedelta(days=3))
+    email = FakeEmail()
+    assert await run_backfill(db, BACKFILL_NOW, email_sender=email, push_sender=FakePush()) == {}
+    assert email.sent == []
+
+
+async def test_backfill_refuses_outside_send_window_unless_forced(db, make_user):
+    user = await make_user(verified_at=BACKFILL_NOW - timedelta(days=3))
+    night = datetime(2026, 12, 1, 1, 0)  # 02:00 Lagos
+    email = FakeEmail()
+
+    assert await run_backfill(db, night, email_sender=email, push_sender=FakePush()) == {}
+    assert email.sent == [] and await db.message_log.count_documents({}) == 0
+
+    # a dry run only counts, so it is allowed
+    assert await run_backfill(db, night, email_sender=email, push_sender=FakePush(), dry_run=True) == {"due": 1}
+
+    assert await run_backfill(db, night, email_sender=email, push_sender=FakePush(), force=True) == {"sent": 1}
+    assert email.sent == [(user.email, "Prefer to type it in yourself?")]
+
+
+async def test_backfill_main_refuses_outside_window_and_prints_why(db, make_user, monkeypatch, capsys):
+    await make_user(verified_at=BACKFILL_NOW - timedelta(days=3))
+    monkeypatch.setattr(settings, "MONGODB_URI", "mongodb://localhost:27017")
+    monkeypatch.setattr(settings, "MONGODB_DB_NAME", db.name)
+
+    class _Night(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return datetime(2026, 12, 1, 1, 0, tzinfo=tz)
+
+    monkeypatch.setattr(nudges, "datetime", _Night)
+    await nudges._main(backfill=True, dry_run=False)
+
+    assert "refused, outside the send window" in capsys.readouterr().out
+    assert await db.message_log.count_documents({}) == 0
+
+
+async def test_backfill_opted_out_user_still_gets_push(db, make_user):
+    user = await make_user(verified_at=BACKFILL_NOW - timedelta(days=2), growth_email_opt_out=True)
+    await PushTokenRepository(db).upsert(user.id, "ExponentPushToken[opt]", "ios")
+    email, push = FakeEmail(), FakePush()
+
+    assert await run_backfill(db, BACKFILL_NOW, email_sender=email, push_sender=push) == {"sent": 1}
+
+    assert email.sent == []
+    assert [tokens for tokens, _ in push.sent] == [["ExponentPushToken[opt]"]]
+    rows = await log_rows(db, user.id)
+    assert rows["nudge2_backfill"]["status"] == "sent" and rows["nudge2_backfill"]["channels"] == ["push"]
