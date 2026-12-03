@@ -44,13 +44,17 @@ async function ensureAndroidChannel(): Promise<void> {
   });
 }
 
-/** OS-level notification permission: "granted", "denied" (asked and refused) or "undetermined". */
+/**
+ * OS-level notification permission: "granted", "denied" (refused, and the OS won't prompt again,
+ * so only the phone's settings can change it) or "undetermined" (never asked, or can still ask).
+ */
 export async function getPushPermissionStatus(): Promise<
   "granted" | "denied" | "undetermined"
 > {
   try {
-    const { status } = await Notifications.getPermissionsAsync();
-    return status;
+    const { status, canAskAgain } = await Notifications.getPermissionsAsync();
+    if (status === "granted") return "granted";
+    return status === "denied" && !canAskAgain ? "denied" : "undetermined";
   } catch (error) {
     logger.warn("Could not read notification permission:", error);
     return "undetermined";
@@ -69,7 +73,6 @@ async function registerToken(): Promise<void> {
     }
     await ensureAndroidChannel();
     const { data: token } = await Notifications.getExpoPushTokenAsync({ projectId });
-    if (token === (await settingsStorage.getRegisteredPushToken())) return;
     await userApi.registerPushToken(token, platform);
     await settingsStorage.setRegisteredPushToken(token);
   } catch (error) {
@@ -122,8 +125,9 @@ async function ask(): Promise<void> {
 }
 
 /**
- * On app start (signed in): if permission is granted and the current token isn't registered
- * yet (the first attempt was offline, the token rotated, a different account signed in), register it.
+ * On app start (signed in): if permission is granted, register the current token. Always posts:
+ * the backend upsert is idempotent and moves the token to the signed-in account, which covers a
+ * first attempt that was offline, a rotated token, and a different account signing in.
  */
 export async function syncPushRegistration(): Promise<void> {
   if (!pushPlatform()) return;

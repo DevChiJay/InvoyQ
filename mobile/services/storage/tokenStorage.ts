@@ -1,4 +1,5 @@
 import * as SecureStore from "expo-secure-store";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import { STORAGE_KEYS } from "@/constants/config";
 import { logger } from "@/utils/logger";
 
@@ -72,5 +73,13 @@ export const tokenStorage = {
   async removeAllTokens(): Promise<void> {
     await this.removeToken();
     await this.removeRefreshToken();
+    // The registered push token belongs to the account that just signed out. Every sign-out
+    // path (logout, forced logout after a failed refresh) ends here, so the next account
+    // registers its own.
+    try {
+      await AsyncStorage.removeItem(STORAGE_KEYS.PUSH_TOKEN);
+    } catch (error) {
+      logger.error("Error clearing push token:", error);
+    }
   },
 };
