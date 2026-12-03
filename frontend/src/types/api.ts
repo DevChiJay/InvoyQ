@@ -301,6 +301,12 @@ export interface Subscription {
   /** Only set while the subscription renews */
   next_charge_date: string | null;
   cancel_at_period_end: boolean;
+  /**
+   * A Paystack subscription is stored as active or failing (attention). It blocks a new checkout
+   * (409), so the way forward is "Update card", even when the plan is "free" because the paid
+   * period has run out.
+   */
+  has_open_subscription: boolean;
 }
 
 /** GET /v1/payments/verify/{reference} once Paystack has settled (HTTP 200). */
@@ -329,6 +335,8 @@ export interface Usage {
   extractions: UsageCounter;
   /** False until online payments are connected; the UI offers "contact us" instead. */
   payments_enabled: boolean;
+  /** AI extractions a Pro plan allows per month; null means unlimited. Not sent to the apps. */
+  pro_extractions_limit?: number | null;
 }
 
 // Dashboard Types

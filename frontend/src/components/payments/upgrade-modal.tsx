@@ -11,6 +11,8 @@ import { Button } from "@/components/ui/button";
 import { CheckCircle2, Crown, Loader2, CreditCard } from "lucide-react";
 import { paymentErrorMessage, useStartCheckout } from "@/lib/hooks/use-payments";
 import { PRO_PRICE_NGN } from "@/constants/plans";
+import { useUsage } from "@/lib/hooks/use-usage";
+import { proExtractionsPhrase } from "@/lib/plan";
 import { toast } from "sonner";
 
 interface UpgradeModalProps {
@@ -18,10 +20,11 @@ interface UpgradeModalProps {
   onClose: () => void;
 }
 
-const FEATURES = ["Unlimited invoices", "Unlimited AI extractions"];
-
 export function UpgradeModal({ open, onClose }: UpgradeModalProps) {
   const startCheckout = useStartCheckout();
+  const { data: usage } = useUsage();
+  const extractions = proExtractionsPhrase(usage?.pro_extractions_limit);
+  const features = ["Unlimited invoices", extractions.charAt(0).toUpperCase() + extractions.slice(1)];
   // Stay disabled after success: the browser is on its way to Paystack.
   const busy = startCheckout.isPending || startCheckout.isSuccess;
 
@@ -45,7 +48,7 @@ export function UpgradeModal({ open, onClose }: UpgradeModalProps) {
             <DialogTitle>Upgrade to Pro</DialogTitle>
           </div>
           <DialogDescription>
-            Remove the monthly limits on invoices and AI extractions
+            Go beyond the Free plan&apos;s monthly limits on invoices and AI extractions
           </DialogDescription>
         </DialogHeader>
 
@@ -62,7 +65,7 @@ export function UpgradeModal({ open, onClose }: UpgradeModalProps) {
           <div>
             <h4 className="text-sm font-semibold mb-3">What you&apos;ll get:</h4>
             <ul className="space-y-2">
-              {FEATURES.map((feature) => (
+              {features.map((feature) => (
                 <li key={feature} className="flex items-center gap-2 text-sm">
                   <CheckCircle2 className="h-4 w-4 text-success shrink-0" />
                   <span>{feature}</span>

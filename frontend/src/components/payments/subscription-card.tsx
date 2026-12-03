@@ -17,7 +17,7 @@ import {
   useUpdateCardLink,
 } from "@/lib/hooks/use-payments";
 import { useUsage } from "@/lib/hooks/use-usage";
-import { formatPlanDate, formatResetDate } from "@/lib/plan";
+import { formatPlanDate, formatResetDate, proExtractionsPhrase } from "@/lib/plan";
 import { FREE_EXTRACTIONS_PER_MONTH, FREE_INVOICES_PER_MONTH, PRO_PRICE_NGN_LABEL } from "@/constants/plans";
 import type { UsageCounter } from "@/types/api";
 
@@ -77,13 +77,19 @@ export function SubscriptionCard({ onUpgrade }: SubscriptionCardProps) {
   }
 
   const isPro = subscription.plan === "pro";
-  const needsAttention = isPro && subscription.status === "attention";
+  // Paystack still holds a subscription for this user (failed renewal, or a renewal we never heard about):
+  // /subscribe would answer 409, so the way forward is Update card, whatever the plan says.
+  const lapsedOpenSubscription = !isPro && subscription.has_open_subscription;
+  const needsAttention = subscription.status === "attention" && (isPro || subscription.has_open_subscription);
   const cancelling = isPro && subscription.cancel_at_period_end;
   const renewing = isPro && !cancelling && !needsAttention && Boolean(subscription.next_charge_date);
   // Only a Paystack subscription that still renews (or is failing to) can be cancelled or have its card updated.
   // The cancel and update-card endpoints answer 503 while payments are off, so hide the buttons.
   const paymentsEnabled = usage?.payments_enabled ?? false;
   const managedByPaystack = (renewing || needsAttention) && paymentsEnabled;
+  const proExtractions = proExtractionsPhrase(usage?.pro_extractions_limit);
+  // What a Pro user actually has: the live counters say whether extractions are capped.
+  const proExtractionsLive = usage?.plan === "pro" ? proExtractionsPhrase(usage.extractions.limit) : proExtractions;
   const periodEnd = formatPlanDate(subscription.current_period_end);
 
   const handleCancel = () => {
@@ -135,7 +141,7 @@ export function SubscriptionCard({ onUpgrade }: SubscriptionCardProps) {
         </div>
         <CardDescription>
           {isPro
-            ? "Unlimited invoices and AI extractions."
+            ? `Unlimited invoices and ${proExtractionsLive}.`
             : `${FREE_INVOICES_PER_MONTH} invoices and ${FREE_EXTRACTIONS_PER_MONTH} AI extractions a month.`}
         </CardDescription>
       </CardHeader>
@@ -226,31 +232,59 @@ export function SubscriptionCard({ onUpgrade }: SubscriptionCardProps) {
               </div>
             )}
 
-            <div className="rounded-lg bg-accent p-4">
-              <h4 className="mb-2 font-semibold">Upgrade to Pro</h4>
-              <p className="text-sm text-muted-foreground">
-                Unlimited invoices and unlimited AI extractions.
-              </p>
-              <p className="mb-3 mt-1 text-sm font-medium tabular-nums">{PRO_PRICE_NGN_LABEL}</p>
-              {paymentsEnabled ? (
-                <Button onClick={onUpgrade} className="w-full">
-                  <Crown className="mr-2 h-4 w-4" aria-hidden="true" />
-                  Upgrade to Pro
-                </Button>
-              ) : (
-                <>
-                  <p className="mb-3 text-sm">
-                    Online payment isn&apos;t available yet. Contact us and we&apos;ll upgrade your account.
-                  </p>
+            {lapsedOpenSubscription ? (
+              <div className="space-y-3 rounded-lg bg-accent p-4">
+                <h4 className="font-semibold">Your card needs updating</h4>
+                <p className="text-sm text-muted-foreground">
+                  {needsAttention
+                    ? "We couldn't charge your card, so your Pro plan has paused. Update your card and the next charge brings Pro back."
+                    : "Your Pro subscription is still set up with Paystack but Pro isn't showing yet. Update your card to get it going again, or contact us if it doesn't clear up."}
+                </p>
+                {paymentsEnabled ? (
+                  <Button onClick={handleUpdateCard} disabled={updateCardLink.isPending} className="w-full">
+                    {updateCardLink.isPending ? (
+                      <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />
+                    ) : (
+                      <CreditCard className="mr-2 h-4 w-4" aria-hidden="true" />
+                    )}
+                    Update card
+                  </Button>
+                ) : (
                   <Button asChild className="w-full">
                     <Link href="/contact">
                       <Mail className="mr-2 h-4 w-4" aria-hidden="true" />
-                      Contact us to upgrade
+                      Contact us
                     </Link>
                   </Button>
-                </>
-              )}
-            </div>
+                )}
+              </div>
+            ) : (
+              <div className="rounded-lg bg-accent p-4">
+                <h4 className="mb-2 font-semibold">Upgrade to Pro</h4>
+                <p className="text-sm text-muted-foreground">
+                  Unlimited invoices and {proExtractions}.
+                </p>
+                <p className="mb-3 mt-1 text-sm font-medium tabular-nums">{PRO_PRICE_NGN_LABEL}</p>
+                {paymentsEnabled ? (
+                  <Button onClick={onUpgrade} className="w-full">
+                    <Crown className="mr-2 h-4 w-4" aria-hidden="true" />
+                    Upgrade to Pro
+                  </Button>
+                ) : (
+                  <>
+                    <p className="mb-3 text-sm">
+                      Online payment isn&apos;t available yet. Contact us and we&apos;ll upgrade your account.
+                    </p>
+                    <Button asChild className="w-full">
+                      <Link href="/contact">
+                        <Mail className="mr-2 h-4 w-4" aria-hidden="true" />
+                        Contact us to upgrade
+                      </Link>
+                    </Button>
+                  </>
+                )}
+              </div>
+            )}
           </>
         )}
       </CardContent>

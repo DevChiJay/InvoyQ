@@ -25,6 +25,11 @@ export function formatPlanDate(raw: string | null | undefined): string {
   return date.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "Africa/Lagos" });
 }
 
+/** What Pro gives for AI extractions: "unlimited AI extractions" or "100 AI extractions a month". */
+export function proExtractionsPhrase(limit: number | null | undefined): string {
+  return typeof limit === "number" ? `${limit} AI extractions a month` : "unlimited AI extractions";
+}
+
 /** Pro means `is_pro` and a subscription that hasn't run out. No end date means it never lapses. */
 export function isProActive(
   subscription: { is_pro: boolean; subscription_end_date: string | null } | null | undefined,
