@@ -18,6 +18,10 @@ Rules (see ``SubscriptionService``):
   the user's current one (a late event for an old subscription), or, for a user with no stored
   subscription, unless the payload's plan is ours.
 
+``subscription_next_payment_date`` stores Paystack's own next charge date when subscription.create or
+a charge carries one (``subscription_summary`` shows it as the next charge, else end date minus
+the buffer). It only moves forward and is never written by cancel / failed-payment events.
+
 End dates only move forward (Mongo ``$max``), and each delivery is recorded in
 ``paystack_events`` under a unique key, so retried and out-of-order deliveries are safe.
 Nothing here deletes data. Logs carry event names and ids only, never emails or payloads.
@@ -278,6 +282,7 @@ class SubscriptionService:
         fields: Dict[str, Any] = {"is_pro": True}
         if customer_code:
             fields["paystack_customer_code"] = customer_code
+        fields["next_payment_date_at_least"] = _next_payment_date(data)
         if user.is_pro and user.subscription_end_date is None:
             # An admin grant with no end date: setting one would shorten it.
             await self.users.update_paystack_subscription(user.id, subscription_status=ACTIVE, **fields)
@@ -324,7 +329,12 @@ class SubscriptionService:
         end = _next_payment_date(data) if _is_our_plan(plan) else None
         if user.is_pro and user.subscription_end_date is None:
             end = None
-        await self.users.update_paystack_subscription(user.id, end_date_at_least=end, **fields)
+        await self.users.update_paystack_subscription(
+            user.id,
+            end_date_at_least=end,
+            next_payment_date_at_least=_next_payment_date(data) if _is_our_plan(plan) else None,
+            **fields,
+        )
         logger.info("Paystack subscription.create applied: user %s, subscription %s", user.id, sub_code)
 
     async def _on_status_change(self, name: str, data: Dict[str, Any], status: str) -> None:

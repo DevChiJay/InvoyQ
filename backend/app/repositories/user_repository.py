@@ -27,6 +27,8 @@ class UserInDB(UserOut):
     subscription_provider_id: Optional[str] = None
     subscription_start_date: Optional[datetime] = None
     subscription_end_date: Optional[datetime] = None
+    # Paystack's own next charge date (the end date carries a one-day buffer on top of it)
+    subscription_next_payment_date: Optional[datetime] = None
     subscription_updated_at: Optional[datetime] = None
 
     # Paystack subscription (internal; never part of API responses)
@@ -497,6 +499,7 @@ class UserRepository(BaseRepository[UserInDB]):
         user_id: str,
         end_date_at_least: Optional[datetime] = None,
         status_if_extended: Optional[str] = None,
+        next_payment_date_at_least: Optional[datetime] = None,
         **fields,
     ) -> bool:
         """Write Paystack subscription fields in one atomic update.
@@ -505,7 +508,9 @@ class UserRepository(BaseRepository[UserInDB]):
         forward: replayed or out-of-order events cannot shorten or double-extend the paid period.
         ``status_if_extended`` is written as ``subscription_status`` only when this update moves the
         end date forward (no end date yet, or an earlier one), so a retried old charge cannot
-        flip a cancelled subscription back to active. ``subscription_provider`` is always "paystack".
+        flip a cancelled subscription back to active. ``next_payment_date_at_least`` moves
+        ``subscription_next_payment_date`` (Paystack's own next charge date) forward the same way.
+        ``subscription_provider`` is always "paystack".
         """
         now = datetime.utcnow()
         oid = self._to_object_id(user_id)
@@ -517,8 +522,10 @@ class UserRepository(BaseRepository[UserInDB]):
                 "updated_at": now,
             }
         }
+        if next_payment_date_at_least is not None:
+            update["$max"] = {"subscription_next_payment_date": next_payment_date_at_least}
         if end_date_at_least is not None:
-            update["$max"] = {"subscription_end_date": end_date_at_least}
+            update.setdefault("$max", {})["subscription_end_date"] = end_date_at_least
             if status_if_extended is not None:
                 extending = {
                     "_id": oid,

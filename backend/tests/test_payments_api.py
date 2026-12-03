@@ -284,13 +284,44 @@ async def test_subscription_summary_active_and_cancelled(db, app_client, make_us
     body = (await app_client.get("/v1/payments/subscription")).json()
     assert body["plan"] == "pro" and body["status"] == "active"
     assert body["current_period_end"] == end.isoformat()
-    assert body["next_charge_date"] == end.isoformat()
+    # No stored Paystack date: the end date minus the one-day renewal buffer.
+    assert body["next_charge_date"] == (end - timedelta(days=1)).isoformat()
     assert body["cancel_at_period_end"] is False
 
     await db.users.update_one({"email": user.email}, {"$set": {"subscription_status": "cancelled"}})
     as_user(await reload(db, user))
     body = (await app_client.get("/v1/payments/subscription")).json()
     assert body["plan"] == "pro" and body["status"] == "cancelled"
+    assert body["next_charge_date"] is None
+    assert body["cancel_at_period_end"] is True
+
+
+async def test_subscription_summary_uses_paystack_next_payment_date(db, app_client, make_user, as_user):
+    now = datetime.utcnow().replace(microsecond=0)
+    end = now + timedelta(days=20)
+    nxt = now + timedelta(days=19)
+    user = as_user(await make_user(is_pro=True, subscription_status="active", subscription_end_date=end,
+                                   subscription_provider="paystack", paystack_subscription_code="SUB_1",
+                                   subscription_next_payment_date=nxt))
+    body = (await app_client.get("/v1/payments/subscription")).json()
+    assert body["next_charge_date"] == nxt.isoformat()
+    assert body["current_period_end"] == end.isoformat()
+
+    # Stale (already past, e.g. before a renewal) or beyond the end date: fall back to end - buffer.
+    for stored in (now - timedelta(days=3), end + timedelta(days=5)):
+        await db.users.update_one({"email": user.email}, {"$set": {"subscription_next_payment_date": stored}})
+        as_user(await reload(db, user))
+        body = (await app_client.get("/v1/payments/subscription")).json()
+        assert body["next_charge_date"] == (end - timedelta(days=1)).isoformat()
+
+
+async def test_subscription_summary_non_renewing_has_no_next_charge(db, app_client, make_user, as_user):
+    now = datetime.utcnow().replace(microsecond=0)
+    as_user(await make_user(is_pro=True, subscription_status="non-renewing",
+                            subscription_end_date=now + timedelta(days=10),
+                            subscription_provider="paystack", paystack_subscription_code="SUB_1",
+                            subscription_next_payment_date=now + timedelta(days=9)))
+    body = (await app_client.get("/v1/payments/subscription")).json()
     assert body["next_charge_date"] is None
     assert body["cancel_at_period_end"] is True
 

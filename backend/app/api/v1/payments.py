@@ -30,7 +30,7 @@ from app.repositories.user_repository import UserInDB, UserRepository
 from app.services.paystack import PaystackClient, PaystackError, verify_signature
 from app.services.plans import is_pro_active
 from app.services.subscriptions import (
-    ACTIVE, ATTENTION, CANCELLED, NON_RENEWING, SubscriptionService, event_key,
+    ACTIVE, ATTENTION, CANCELLED, NON_RENEWING, RENEWAL_BUFFER, SubscriptionService, event_key,
 )
 from app.utils.platform import PLATFORM_HEADER, client_platform_for_limits, is_app_platform
 
@@ -78,11 +78,17 @@ def subscription_summary(user: UserInDB, now: Optional[datetime] = None) -> Dict
     end = user.subscription_end_date
     sub_status = user.subscription_status
     renews = pro and sub_status == ACTIVE and bool(user.paystack_subscription_code)
+    next_charge = None
+    if renews and end:
+        # Paystack's own date while it is still ahead and inside the paid period; otherwise
+        # (not stored, or stale after a renewal) the end date minus the renewal buffer.
+        stored = user.subscription_next_payment_date
+        next_charge = stored if stored and now <= stored <= end else end - RENEWAL_BUFFER
     return {
         "plan": "pro" if pro else "free",
         "status": sub_status,
         "current_period_end": end.isoformat() if end else None,
-        "next_charge_date": end.isoformat() if (renews and end) else None,
+        "next_charge_date": next_charge.isoformat() if next_charge else None,
         "cancel_at_period_end": bool(pro and sub_status in (NON_RENEWING, CANCELLED)),
     }
 

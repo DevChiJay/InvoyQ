@@ -444,3 +444,41 @@ async def test_status_event_without_stored_subscription_needs_our_plan(db, make_
     assert (await reload(db, user)).subscription_status == "active"
     await service.apply_event(subscription_event("subscription.disable", user.email, code="SUB_2", plan=PLAN))
     assert (await reload(db, user)).subscription_status == "cancelled"
+
+
+# --- Paystack's next_payment_date (shown as the next charge date) ------------------
+
+async def test_subscription_create_stores_next_payment_date(db, make_user, service):
+    user = await make_user()
+    await service.apply_event(subscription_create(user.email, next_payment_date="2027-01-02T10:00:00.000Z"))
+    assert (await reload(db, user)).subscription_next_payment_date == datetime(2027, 1, 2, 10)
+
+
+async def test_charge_success_with_next_payment_date_stores_it(db, make_user, service):
+    user = await make_user()
+    event = charge_success(user.email)
+    event["data"]["subscription"] = {"next_payment_date": "2027-01-02T10:00:00.000Z"}
+    await service.apply_event(event)
+    assert (await reload(db, user)).subscription_next_payment_date == datetime(2027, 1, 2, 10)
+
+
+async def test_charge_success_without_next_payment_date_leaves_it(db, make_user, service):
+    user = await make_user()
+    await service.apply_event(subscription_create(user.email))
+    await service.apply_event(charge_success(user.email))
+    assert (await reload(db, user)).subscription_next_payment_date == datetime(2027, 1, 2, 10)
+
+
+async def test_older_next_payment_date_does_not_move_it_back(db, make_user, service):
+    user = await make_user()
+    await service.apply_event(subscription_create(user.email, next_payment_date="2027-02-02T10:00:00Z"))
+    await service.apply_event(subscription_create(user.email, next_payment_date="2027-01-02T10:00:00Z"))
+    assert (await reload(db, user)).subscription_next_payment_date == datetime(2027, 2, 2, 10)
+
+
+async def test_payment_failed_does_not_store_next_payment_date(db, make_user, service):
+    user = await make_user()
+    await service.apply_event(charge_success(user.email))
+    await service.apply_event(subscription_create(user.email, next_payment_date=None))
+    await service.apply_event(payment_failed(user.email, next_payment_date="2027-03-01T10:00:00Z"))
+    assert (await reload(db, user)).subscription_next_payment_date is None
