@@ -23,6 +23,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { ProBadge } from "@/components/ui/ProBadge";
 import { isProActive } from "@/utils/plan";
 import { useNotificationSettings } from "@/hooks/useNotificationSettings";
+import { getStoreReviewUrl, openStoreReviewPage } from "@/services/review";
 
 export default function SettingsScreen() {
   const { user, logout } = useAuth();
@@ -251,6 +252,20 @@ export default function SettingsScreen() {
           }
           colors={colors}
         />
+        {getStoreReviewUrl() && (
+          <>
+            <View
+              style={[styles.divider, { backgroundColor: colors.border }]}
+            />
+            <SettingItem
+              icon="star-outline"
+              title="Rate InvoyQ"
+              subtitle="Leave a review in the store"
+              onPress={openStoreReviewPage}
+              colors={colors}
+            />
+          </>
+        )}
       </Card>
 
       {/* Logout Button */}

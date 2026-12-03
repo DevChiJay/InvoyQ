@@ -6,6 +6,7 @@ and profile management.
 """
 
 from motor.motor_asyncio import AsyncIOMotorDatabase
+from pymongo import ReturnDocument
 from app.repositories.base import BaseRepository
 from app.schemas.user import UserOut, UserCreate, UserUpdate, normalize_email
 from typing import Optional
@@ -293,6 +294,26 @@ class UserRepository(BaseRepository[UserInDB]):
                 "growth_email_opt_out_at": now if opt_out else None,
                 "updated_at": now,
             }},
+        )
+        return result.matched_count > 0
+
+    async def increment_invoice_share_count(self, user_id: str) -> Optional[UserInDB]:
+        """Atomically count one more successful invoice share/download; returns the updated user."""
+        doc = await self.collection.find_one_and_update(
+            {"_id": self._to_object_id(user_id)},
+            {"$inc": {"invoice_share_count": 1}},
+            return_document=ReturnDocument.AFTER,
+        )
+        if not doc:
+            return None
+        doc["_id"] = str(doc["_id"])
+        return UserInDB(**doc)
+
+    async def set_review_prompt_requested(self, user_id: str, at: datetime) -> bool:
+        """Record that the OS review prompt was requested. False if the user doesn't exist."""
+        result = await self.collection.update_one(
+            {"_id": self._to_object_id(user_id)},
+            {"$set": {"review_prompt_requested_at": at}},
         )
         return result.matched_count > 0
 

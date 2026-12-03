@@ -58,6 +58,19 @@ export const userApi = {
     });
   },
 
+  /** Count one successful invoice share/download; says whether to ask for a store review now. */
+  recordInvoiceShared: async (): Promise<{ request_review: boolean }> => {
+    const response = await apiClient.post("/me/invoice-shared", undefined, {
+      timeout: 8000,
+    });
+    return response.data;
+  },
+
+  /** Record that the OS review prompt was requested (start of the 90-day wait). */
+  recordReviewPrompt: async (): Promise<void> => {
+    await apiClient.post("/me/review-prompt", undefined, { timeout: 8000 });
+  },
+
   deleteAccount: async (): Promise<void> => {
     await apiClient.delete("/me");
   },
