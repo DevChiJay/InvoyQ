@@ -82,6 +82,31 @@ export const settingsStorage = {
     }
   },
 
+  async getPendingPushTokenDelete(): Promise<string | null> {
+    try {
+      return await AsyncStorage.getItem(STORAGE_KEYS.PUSH_TOKEN_PENDING_DELETE);
+    } catch (error) {
+      logger.error('Error reading pending push token delete:', error);
+      return null;
+    }
+  },
+
+  async setPendingPushTokenDelete(token: string): Promise<void> {
+    try {
+      await AsyncStorage.setItem(STORAGE_KEYS.PUSH_TOKEN_PENDING_DELETE, token);
+    } catch (error) {
+      logger.error('Error saving pending push token delete:', error);
+    }
+  },
+
+  async clearPendingPushTokenDelete(): Promise<void> {
+    try {
+      await AsyncStorage.removeItem(STORAGE_KEYS.PUSH_TOKEN_PENDING_DELETE);
+    } catch (error) {
+      logger.error('Error clearing pending push token delete:', error);
+    }
+  },
+
   async clearPreferences(): Promise<void> {
     try {
       await AsyncStorage.removeItem(STORAGE_KEYS.USER_PREFERENCES);

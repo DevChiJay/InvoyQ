@@ -1,6 +1,7 @@
 import { apiClient } from './client';
 import { Token, UserRead, LoginRequest, RegisterRequest } from '@/types/auth';
 import { tokenStorage } from '@/services/storage/tokenStorage';
+import { describeError, logger } from '@/utils/logger';
 
 export const authApi = {
   register: async (data: RegisterRequest): Promise<UserRead> => {
@@ -36,7 +37,7 @@ export const authApi = {
       try {
         await apiClient.post('/auth/logout', { refresh_token: refreshToken });
       } catch (error) {
-        console.error('Logout API error:', error);
+        logger.warn('Logout API error:', describeError(error));
         // Continue with local logout even if API call fails
       }
     }

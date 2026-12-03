@@ -131,19 +131,40 @@ async function ask(): Promise<void> {
  */
 export async function syncPushRegistration(): Promise<void> {
   if (!pushPlatform()) return;
+  await retryPendingPushTokenDelete();
   if ((await getPushPermissionStatus()) !== "granted") return;
   await registerToken();
 }
 
-/** Logout: tell the backend to forget this device (best effort). Call before the auth tokens are cleared. */
+/**
+ * Logout: tell the backend to forget this device. Call before the auth tokens are cleared.
+ * The local record is cleared only once the DELETE succeeded. If it fails (offline), the token is
+ * parked as "pending delete" (sign-out clears the normal record) and retried by
+ * syncPushRegistration on the next app start / sign-in, so the signed-out phone doesn't keep
+ * getting the old account's pushes longer than it has to.
+ */
 export async function unregisterPushToken(): Promise<void> {
+  let token: string | null = null;
   try {
-    const token = await settingsStorage.getRegisteredPushToken();
+    token = await settingsStorage.getRegisteredPushToken();
     if (!token) return;
-    await settingsStorage.clearRegisteredPushToken();
     await userApi.deletePushToken(token);
+    await settingsStorage.clearRegisteredPushToken();
   } catch (error) {
     logger.warn("Could not remove push token on logout:", describeError(error));
+    if (token) await settingsStorage.setPendingPushTokenDelete(token);
+  }
+}
+
+/** Retry a push token delete that failed at logout. Runs before registering; never throws. */
+async function retryPendingPushTokenDelete(): Promise<void> {
+  try {
+    const pending = await settingsStorage.getPendingPushTokenDelete();
+    if (!pending) return;
+    await userApi.deletePushToken(pending);
+    await settingsStorage.clearPendingPushTokenDelete();
+  } catch (error) {
+    logger.warn("Could not retry the push token delete:", describeError(error));
   }
 }
 

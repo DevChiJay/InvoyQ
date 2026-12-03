@@ -54,6 +54,8 @@ export const STORAGE_KEYS = {
   PUSH_PERMISSION_ASKED: "push_permission_asked",
   // The Expo push token this device last registered with the backend (to delete it on logout)
   PUSH_TOKEN: "invoyq_push_token",
+  // A push token whose backend delete failed at logout (offline); retried on the next app start / sign-in
+  PUSH_TOKEN_PENDING_DELETE: "invoyq_push_token_pending_delete",
 };
 
 export const CURRENCIES = {
