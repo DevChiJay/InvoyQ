@@ -274,7 +274,8 @@ async def test_subscription_summary_free(app_client, make_user, as_user):
     resp = await app_client.get("/v1/payments/subscription")
     assert resp.status_code == 200
     assert resp.json() == {"plan": "free", "status": None, "current_period_end": None,
-                           "next_charge_date": None, "cancel_at_period_end": False}
+                           "next_charge_date": None, "cancel_at_period_end": False,
+                           "has_open_subscription": False}
 
 
 async def test_subscription_summary_active_and_cancelled(db, app_client, make_user, as_user):
@@ -388,6 +389,40 @@ async def test_cancel_paystack_error_is_502_and_status_unchanged(db, app_client,
     resp = await app_client.post("/v1/payments/subscription/cancel", headers=BROWSER)
     assert resp.status_code == 502
     assert (await reload(db, user)).subscription_status == "active"
+
+
+async def test_summary_flags_open_subscription_for_lapsed_attention_user(db, app_client, make_user, as_user):
+    past = datetime.utcnow() - timedelta(days=2)
+    as_user(await make_user(is_pro=True, subscription_status="attention", subscription_end_date=past,
+                            subscription_provider="paystack", paystack_subscription_code="SUB_1"))
+    body = (await app_client.get("/v1/payments/subscription")).json()
+    assert body["plan"] == "free" and body["status"] == "attention"
+    assert body["has_open_subscription"] is True
+
+
+async def test_summary_has_no_open_subscription_for_lapsed_admin_grant(db, app_client, make_user, as_user):
+    past = datetime.utcnow() - timedelta(days=2)
+    as_user(await make_user(is_pro=True, subscription_status="active", subscription_end_date=past,
+                            subscription_provider="admin"))
+    body = (await app_client.get("/v1/payments/subscription")).json()
+    assert body["plan"] == "free" and body["has_open_subscription"] is False
+
+
+async def test_summary_cancelled_subscription_is_not_open(db, app_client, make_user, as_user):
+    past = datetime.utcnow() - timedelta(days=2)
+    as_user(await make_user(is_pro=True, subscription_status="cancelled", subscription_end_date=past,
+                            subscription_provider="paystack", paystack_subscription_code="SUB_1"))
+    assert (await app_client.get("/v1/payments/subscription")).json()["has_open_subscription"] is False
+
+
+async def test_lapsed_attention_user_cannot_subscribe_but_can_update_card(db, app_client, paystack, make_user, as_user):
+    past = datetime.utcnow() - timedelta(days=2)
+    as_user(await make_user(is_pro=True, subscription_status="attention", subscription_end_date=past,
+                            subscription_provider="paystack", paystack_subscription_code="SUB_1"))
+    assert (await app_client.post("/v1/payments/subscribe", headers=BROWSER)).status_code == 409
+    resp = await app_client.get("/v1/payments/subscription/update-card", headers=BROWSER)
+    assert resp.status_code == 200
+    assert resp.json() == {"url": "https://paystack.test/manage/SUB_1"}
 
 
 # --- update card -----------------------------------------------------------------

@@ -166,6 +166,42 @@ async def test_lapsed_pro_is_capped_with_platform_message(db, make_user):
     assert not FORBIDDEN.search(exc.value.detail["message"])
 
 
+def test_pro_cap_message_is_not_a_free_plan_upsell():
+    err = limit_reached_error(EXTRACTIONS, 100, 100, datetime(2026, 12, 5), platform="web", pro=True)
+    message = err.detail["message"]
+    assert message == "You've used all 100 AI extractions this month. They reset on 1 Jan."
+    assert "Free plan" not in message and "Upgrade" not in message
+
+
+async def test_pro_user_at_pro_cap_gets_no_free_plan_message(db, make_user, monkeypatch):
+    monkeypatch.setattr(settings, "PRO_EXTRACTIONS_PER_MONTH", 5)
+    user = await make_user(**_pro_user_fields())
+    await db.usage.insert_one({"user_id": str(user.id), "period": period_for(), INVOICES: 0, EXTRACTIONS: 5})
+
+    with pytest.raises(Exception) as exc:
+        await UsageService(db).consume(user, EXTRACTIONS)
+
+    assert exc.value.status_code == 403
+    message = exc.value.detail["message"]
+    assert exc.value.detail["limit"] == 5
+    assert "Free plan" not in message and "Upgrade" not in message
+
+
+async def test_usage_web_reports_pro_extractions_limit(app_client, make_user, as_user, monkeypatch):
+    as_user(await make_user())
+    monkeypatch.setattr(settings, "PRO_EXTRACTIONS_PER_MONTH", None)
+    assert (await app_client.get("/v1/usage", headers=BROWSER)).json()["pro_extractions_limit"] is None
+    monkeypatch.setattr(settings, "PRO_EXTRACTIONS_PER_MONTH", 100)
+    assert (await app_client.get("/v1/usage", headers=BROWSER)).json()["pro_extractions_limit"] == 100
+
+
+@pytest.mark.parametrize("platform", ["ios", "android"])
+async def test_usage_for_apps_has_no_pro_extractions_limit(app_client, make_user, as_user, platform):
+    as_user(await make_user())
+    res = await app_client.get("/v1/usage", headers={PLATFORM: platform})
+    assert "pro_extractions_limit" not in res.json()
+
+
 # --- GET /v1/usage ---------------------------------------------------------------------------
 
 

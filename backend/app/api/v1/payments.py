@@ -90,6 +90,10 @@ def subscription_summary(user: UserInDB, now: Optional[datetime] = None) -> Dict
         "current_period_end": end.isoformat() if end else None,
         "next_charge_date": next_charge.isoformat() if next_charge else None,
         "cancel_at_period_end": bool(pro and sub_status in (NON_RENEWING, CANCELLED)),
+        # Paystack still charges (or retries) a stored subscription: /subscribe answers 409 and the
+        # way forward is "Update card", even when our paid period has lapsed (a failed renewal,
+        # or a renewal webhook that never arrived).
+        "has_open_subscription": bool(user.paystack_subscription_code and sub_status in RENEWING_STATUSES),
     }
 
 
