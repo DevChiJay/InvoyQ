@@ -14,6 +14,8 @@ export const FREE_PLAN_SUMMARY = `${FREE_INVOICES_PER_MONTH} free invoices and $
 /** Pro plan price per month. Keep in sync with backend/app/api/v1/payments.py. */
 export const PRO_PRICE_USD = 20;
 export const PRO_PRICE_NGN = 15000;
+/** What the web checkout sells: "₦15,000/month". USD stays on the pricing page only. */
+export const PRO_PRICE_NGN_LABEL = `₦${PRO_PRICE_NGN.toLocaleString("en-NG")}/month`;
 
 /** Where the upgrade options live. */
 export const BILLING_HREF = "/dashboard/settings/billing";

@@ -16,8 +16,9 @@ import type {
   InvoiceStatsParams,
   BackendExtractionResponse,
   BackendExtractionData,
-  SubscriptionStatus,
-  Payment,
+  Subscription,
+  VerifiedPayment,
+  CheckoutSession,
   AuthResponse,
   Product,
   ProductCreate,
@@ -346,30 +347,22 @@ export const freeExtractionAPI = {
 };
 
 export const paymentsAPI = {
-  createSubscription: (data: {
-    provider: "paystack";
-    currency: string;
-    callback_url?: string;
-  }) =>
-    api.post<{ payment_url: string; reference: string }>(
-      "/v1/payments/subscription/create",
-      data,
+  /** Starts Paystack checkout. A recent open checkout comes back as a 409 carrying its URL. */
+  subscribe: () => api.post<CheckoutSession>("/v1/payments/subscribe"),
+
+  /** 200 with the settled payment, or 202 `{status: "pending"}` while Paystack hasn't settled. */
+  verify: (reference: string) =>
+    api.get<VerifiedPayment | { status: "pending" }>(
+      `/v1/payments/verify/${encodeURIComponent(reference)}`,
     ),
 
-  verifyPayment: (data: {
-    reference: string;
-    provider: "paystack";
-  }) =>
-    api.post<{ message: string; is_pro: boolean }>(
-      "/v1/payments/subscription/verify",
-      data,
-    ),
+  getSubscription: () => api.get<Subscription>("/v1/payments/subscription"),
 
-  getSubscriptionStatus: () =>
-    api.get<SubscriptionStatus>("/v1/payments/subscription/status"),
+  cancelSubscription: () =>
+    api.post<Subscription>("/v1/payments/subscription/cancel"),
 
-  getPaymentHistory: (limit?: number, offset?: number) =>
-    api.get<Payment[]>("/v1/payments/history", { params: { limit, offset } }),
+  getUpdateCardLink: () =>
+    api.get<{ url: string }>("/v1/payments/subscription/update-card"),
 
   sendReminder: (invoice_id: string) =>
     api.post<{ status: string; invoice_id: string }>(

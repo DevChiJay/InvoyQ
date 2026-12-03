@@ -7,7 +7,6 @@ import {
   Receipt,
   HelpCircle,
   BarChart3,
-  CreditCard,
   Sparkles,
   type LucideIcon,
 } from "lucide-react";
@@ -45,7 +44,6 @@ export const navigation: NavigationSection[] = [
     title: "Insights",
     items: [
       { name: "Monthly stats", href: "/dashboard/stats", icon: BarChart3 },
-      { name: "Payments", href: "/dashboard/payments", icon: CreditCard },
     ],
   },
   {
