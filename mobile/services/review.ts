@@ -1,8 +1,8 @@
 import NetInfo from "@react-native-community/netinfo";
 import * as StoreReview from "expo-store-review";
-import { Linking, Platform } from "react-native";
+import { AppState, Linking, Platform } from "react-native";
 import { userApi } from "@/services/api/user";
-import { logger } from "@/utils/logger";
+import { describeError, logger } from "@/utils/logger";
 
 // The share sheet has to be fully gone before the OS review sheet can appear over the invoice.
 const SHEET_DISMISS_DELAY_MS = 1000;
@@ -32,10 +32,13 @@ export async function maybeRequestReview(): Promise<void> {
     if (!(await StoreReview.hasAction())) return;
 
     await delay(SHEET_DISMISS_DELAY_MS);
+    // The user may have left the app during the wait; the OS would drop the sheet silently, so
+    // don't ask (and don't record a prompt that never showed).
+    if (AppState.currentState !== "active") return;
     await StoreReview.requestReview();
     await userApi.recordReviewPrompt();
   } catch (error) {
-    logger.warn("Review prompt skipped:", error);
+    logger.warn("Review prompt skipped:", describeError(error));
   } finally {
     running = false;
   }
@@ -59,6 +62,6 @@ export async function openStoreReviewPage(): Promise<void> {
   try {
     await Linking.openURL(url);
   } catch (error) {
-    logger.warn("Could not open the store page:", error);
+    logger.warn("Could not open the store page:", describeError(error));
   }
 }

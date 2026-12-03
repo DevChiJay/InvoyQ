@@ -5,7 +5,7 @@ import { Platform } from "react-native";
 import { userApi } from "@/services/api/user";
 import { settingsStorage } from "@/services/storage/settingsStorage";
 import type { PushPlatform } from "@/types/auth";
-import { logger } from "@/utils/logger";
+import { describeError, logger } from "@/utils/logger";
 
 // Foreground: show the notification, but no sound and no badge changes.
 Notifications.setNotificationHandler({
@@ -56,7 +56,7 @@ export async function getPushPermissionStatus(): Promise<
     if (status === "granted") return "granted";
     return status === "denied" && !canAskAgain ? "denied" : "undetermined";
   } catch (error) {
-    logger.warn("Could not read notification permission:", error);
+    logger.warn("Could not read notification permission:", describeError(error));
     return "undetermined";
   }
 }
@@ -77,7 +77,7 @@ async function registerToken(): Promise<void> {
     await settingsStorage.setRegisteredPushToken(token);
   } catch (error) {
     // Offline, no FCM/APNs credentials yet, ...: syncPushRegistration retries on the next app start.
-    logger.warn("Push registration failed:", error);
+    logger.warn("Push registration failed:", describeError(error));
   }
 }
 
@@ -120,7 +120,7 @@ async function ask(): Promise<void> {
     const result = await Notifications.requestPermissionsAsync();
     if (result.status === "granted") await registerToken();
   } catch (error) {
-    logger.warn("Push permission request failed:", error);
+    logger.warn("Push permission request failed:", describeError(error));
   }
 }
 
@@ -143,7 +143,7 @@ export async function unregisterPushToken(): Promise<void> {
     await settingsStorage.clearRegisteredPushToken();
     await userApi.deletePushToken(token);
   } catch (error) {
-    logger.warn("Could not remove push token on logout:", error);
+    logger.warn("Could not remove push token on logout:", describeError(error));
   }
 }
 

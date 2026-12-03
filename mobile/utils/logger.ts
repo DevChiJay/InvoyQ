@@ -84,6 +84,24 @@ class Logger {
   }
 }
 
+/**
+ * Short, safe text for logging a caught error. Never log a raw AxiosError: it carries the
+ * request config, including the Authorization header. Returns the message and, for HTTP
+ * errors, the status code.
+ */
+export function describeError(error: unknown): string {
+  if (typeof error === "object" && error !== null) {
+    const { message, response } = error as {
+      message?: unknown;
+      response?: { status?: unknown };
+    };
+    const text = typeof message === "string" ? message : "unknown error";
+    const status = response?.status;
+    return typeof status === "number" ? `${text} (HTTP ${status})` : text;
+  }
+  return typeof error === "string" ? error : "unknown error";
+}
+
 // Export singleton instance
 export const logger = new Logger();
 
