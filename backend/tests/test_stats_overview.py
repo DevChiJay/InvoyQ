@@ -104,3 +104,27 @@ async def test_first_invoice_within_7d_and_counts_only_payload(app_client, db, m
     text = resp.text
     for secret in (fast.email, slow.email, none.email, "my secret friend", "Test User", fast.id):
         assert secret not in text
+
+
+async def test_paystack_charge_counts_in_pro_new_in_range(app_client, db, make_user, monkeypatch):
+    from app.services.subscriptions import SubscriptionService
+
+    monkeypatch.setattr(settings, "PAYSTACK_PLAN_CODE_NGN", "PLN_stats")
+    monkeypatch.setattr(settings, "PRO_PRICE_NGN_KOBO", 1500000)
+    user = await make_user()
+    paid_at = (datetime.utcnow() - timedelta(hours=2)).strftime("%Y-%m-%dT%H:%M:%S.000Z")
+    await SubscriptionService(db).apply_event({
+        "event": "charge.success",
+        "data": {
+            "id": 777, "reference": "ref_777", "status": "success", "amount": 1500000, "currency": "NGN",
+            "paid_at": paid_at, "customer": {"email": user.email, "customer_code": "CUS_s"},
+            "plan": {"plan_code": "PLN_stats"}, "metadata": {},
+        },
+    })
+
+    resp = await app_client.get("/v1/stats/overview", headers=HEADERS)
+
+    assert resp.status_code == 200
+    pro = resp.json()["pro"]
+    assert pro["new_in_range"] == 1
+    assert pro["active"] == 1

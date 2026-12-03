@@ -500,6 +500,7 @@ class UserRepository(BaseRepository[UserInDB]):
         end_date_at_least: Optional[datetime] = None,
         status_if_extended: Optional[str] = None,
         next_payment_date_at_least: Optional[datetime] = None,
+        start_date_at_least: Optional[datetime] = None,
         **fields,
     ) -> bool:
         """Write Paystack subscription fields in one atomic update.
@@ -510,7 +511,8 @@ class UserRepository(BaseRepository[UserInDB]):
         end date forward (no end date yet, or an earlier one), so a retried old charge cannot
         flip a cancelled subscription back to active. ``next_payment_date_at_least`` moves
         ``subscription_next_payment_date`` (Paystack's own next charge date) forward the same way.
-        ``subscription_provider`` is always "paystack".
+        ``start_date_at_least`` moves ``subscription_start_date`` forward the same way (a replayed
+        older charge cannot pull it back). ``subscription_provider`` is always "paystack".
         """
         now = datetime.utcnow()
         oid = self._to_object_id(user_id)
@@ -524,6 +526,8 @@ class UserRepository(BaseRepository[UserInDB]):
         }
         if next_payment_date_at_least is not None:
             update["$max"] = {"subscription_next_payment_date": next_payment_date_at_least}
+        if start_date_at_least is not None:
+            update.setdefault("$max", {})["subscription_start_date"] = start_date_at_least
         if end_date_at_least is not None:
             update.setdefault("$max", {})["subscription_end_date"] = end_date_at_least
             if status_if_extended is not None:

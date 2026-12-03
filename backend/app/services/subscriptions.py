@@ -18,6 +18,9 @@ Rules (see ``SubscriptionService``):
   the user's current one (a late event for an old subscription), or, for a user with no stored
   subscription, unless the payload's plan is ours.
 
+A charge for someone who is not Pro right now (first purchase, or back after a lapse) also sets
+``subscription_start_date`` to its ``paid_at`` (moves forward only); renewals leave it alone.
+
 ``subscription_next_payment_date`` stores Paystack's own next charge date when subscription.create or
 a charge carries one (``subscription_summary`` shows it as the next charge, else end date minus
 the buffer). It only moves forward and is never written by cancel / failed-payment events.
@@ -42,6 +45,7 @@ from pymongo.errors import DuplicateKeyError
 
 from app.core.config import settings
 from app.repositories.user_repository import UserInDB, UserRepository
+from app.services.plans import is_pro_active
 
 logger = logging.getLogger(__name__)
 
@@ -283,6 +287,10 @@ class SubscriptionService:
         if customer_code:
             fields["paystack_customer_code"] = customer_code
         fields["next_payment_date_at_least"] = _next_payment_date(data)
+        if not is_pro_active(user, self.now()):
+            # A charge that starts a new period (first purchase, or back after a lapse). Renewals
+            # while Pro leave the start date alone. Feeds /v1/stats/overview pro.new_in_range.
+            fields["start_date_at_least"] = paid_at
         if user.is_pro and user.subscription_end_date is None:
             # An admin grant with no end date: setting one would shorten it.
             await self.users.update_paystack_subscription(user.id, subscription_status=ACTIVE, **fields)

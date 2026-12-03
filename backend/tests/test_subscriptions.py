@@ -156,6 +156,42 @@ async def test_charge_success_grants_pro(db, make_user, service):
     assert is_pro_active(u, NOW)
 
 
+async def test_new_period_charge_sets_start_date_but_renewal_does_not(db, make_user, service):
+    user = await make_user()
+    assert user.subscription_start_date is None
+    await service.apply_event(charge_success(user.email, id=1, paid_at="2026-12-02T10:00:00.000Z"))
+    assert (await reload(db, user)).subscription_start_date == datetime(2026, 12, 2, 10)
+
+    # renewal one month later while still Pro: start date is kept
+    later = SubscriptionService(db, now=lambda: datetime(2027, 1, 2, 12))
+    await later.apply_event(charge_success(user.email, id=2, paid_at="2027-01-02T10:00:00.000Z"))
+    u = await reload(db, user)
+    assert u.subscription_start_date == datetime(2026, 12, 2, 10)
+    assert u.subscription_end_date == datetime(2027, 2, 3, 10)
+
+    # replay of the first charge cannot pull it back or change it
+    await later.apply_event(charge_success(user.email, id=1, paid_at="2026-12-02T10:00:00.000Z"))
+    assert (await reload(db, user)).subscription_start_date == datetime(2026, 12, 2, 10)
+
+
+async def test_charge_after_lapse_starts_a_new_period(db, make_user, service):
+    user = await make_user()
+    await service.apply_event(charge_success(user.email, id=1, paid_at="2026-12-02T10:00:00.000Z"))
+    back = SubscriptionService(db, now=lambda: datetime(2027, 3, 10, 12))  # well past END
+    await back.apply_event(charge_success(user.email, id=3, paid_at="2027-03-10T10:00:00.000Z"))
+    u = await reload(db, user)
+    assert u.subscription_start_date == datetime(2027, 3, 10, 10)
+    assert is_pro_active(u, datetime(2027, 3, 10, 12))
+
+
+async def test_verified_charge_sets_start_date(db, make_user, service):
+    user = await make_user()
+    data = charge_success(user.email)["data"]
+    data["plan"] = PLAN
+    await service.apply_verified_charge(user, data)
+    assert (await reload(db, user)).subscription_start_date == datetime(2026, 12, 2, 10)
+
+
 async def test_apply_verified_charge_grants_pro(db, make_user, service):
     user = await make_user()
     data = charge_success(user.email)["data"]
