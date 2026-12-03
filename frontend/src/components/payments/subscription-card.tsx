@@ -81,9 +81,10 @@ export function SubscriptionCard({ onUpgrade }: SubscriptionCardProps) {
   const cancelling = isPro && subscription.cancel_at_period_end;
   const renewing = isPro && !cancelling && !needsAttention && Boolean(subscription.next_charge_date);
   // Only a Paystack subscription that still renews (or is failing to) can be cancelled or have its card updated.
-  const managedByPaystack = renewing || needsAttention;
-  const periodEnd = formatPlanDate(subscription.current_period_end);
+  // The cancel and update-card endpoints answer 503 while payments are off, so hide the buttons.
   const paymentsEnabled = usage?.payments_enabled ?? false;
+  const managedByPaystack = (renewing || needsAttention) && paymentsEnabled;
+  const periodEnd = formatPlanDate(subscription.current_period_end);
 
   const handleCancel = () => {
     cancelSubscription.mutate(undefined, {
