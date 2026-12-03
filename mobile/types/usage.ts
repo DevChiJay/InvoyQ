@@ -12,7 +12,6 @@ export type Usage = {
   resets_at: string;
   invoices: UsageCounter;
   extractions: UsageCounter;
-  payments_enabled?: boolean;
 };
 
 /** Parsed body of an HTTP 403 `limit_reached` response. */

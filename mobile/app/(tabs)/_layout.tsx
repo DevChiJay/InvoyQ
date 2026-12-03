@@ -5,11 +5,15 @@ import { HamburgerMenu } from "@/components/ui/HamburgerMenu";
 import { Platform } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { TAB_BAR_HEIGHT, TAB_BAR_MARGIN } from "@/constants/colors";
+import { usePushRegistration } from "@/hooks/usePushRegistration";
 
 export default function TabLayout() {
   const { colors, isDark } = useTheme();
   const insets = useSafeAreaInsets();
   const segments = useSegments();
+
+  // Re-registers this device for push if permission was granted but the backend lacks the token
+  usePushRegistration();
 
   // Form-like and drill-down screens take the whole screen; the floating bar
   // would otherwise cover their footers and primary actions.

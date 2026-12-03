@@ -1,0 +1,158 @@
+import Constants from "expo-constants";
+import * as Device from "expo-device";
+import * as Notifications from "expo-notifications";
+import { Platform } from "react-native";
+import { userApi } from "@/services/api/user";
+import { settingsStorage } from "@/services/storage/settingsStorage";
+import type { PushPlatform } from "@/types/auth";
+import { logger } from "@/utils/logger";
+
+// Foreground: show the notification, but no sound and no badge changes.
+Notifications.setNotificationHandler({
+  handleNotification: async () => ({
+    shouldShowBanner: true,
+    shouldShowList: true,
+    shouldPlaySound: false,
+    shouldSetBadge: false,
+  }),
+});
+
+// Give the screen that just succeeded a moment to close before the OS prompt appears over it.
+const ASK_DELAY_MS = 1500;
+
+const delay = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+/** Push needs a real iOS/Android device; simulators can't get a token. */
+function pushPlatform(): PushPlatform | null {
+  if (!Device.isDevice) return null;
+  return Platform.OS === "ios" || Platform.OS === "android" ? Platform.OS : null;
+}
+
+function getProjectId(): string | undefined {
+  const fromExtra = Constants.expoConfig?.extra?.eas?.projectId;
+  return typeof fromExtra === "string" && fromExtra
+    ? fromExtra
+    : Constants.easConfig?.projectId;
+}
+
+async function ensureAndroidChannel(): Promise<void> {
+  if (Platform.OS !== "android") return;
+  // Android 13+ only shows the permission prompt once a channel exists.
+  await Notifications.setNotificationChannelAsync("default", {
+    name: "Tips and reminders",
+    importance: Notifications.AndroidImportance.DEFAULT,
+  });
+}
+
+/** OS-level notification permission: "granted", "denied" (asked and refused) or "undetermined". */
+export async function getPushPermissionStatus(): Promise<
+  "granted" | "denied" | "undetermined"
+> {
+  try {
+    const { status } = await Notifications.getPermissionsAsync();
+    return status;
+  } catch (error) {
+    logger.warn("Could not read notification permission:", error);
+    return "undetermined";
+  }
+}
+
+/** Get this device's Expo push token and register it with the backend. Never throws. */
+async function registerToken(): Promise<void> {
+  const platform = pushPlatform();
+  if (!platform) return;
+  try {
+    const projectId = getProjectId();
+    if (!projectId) {
+      logger.warn("Push registration skipped: no EAS project id in the app config");
+      return;
+    }
+    await ensureAndroidChannel();
+    const { data: token } = await Notifications.getExpoPushTokenAsync({ projectId });
+    if (token === (await settingsStorage.getRegisteredPushToken())) return;
+    await userApi.registerPushToken(token, platform);
+    await settingsStorage.setRegisteredPushToken(token);
+  } catch (error) {
+    // Offline, no FCM/APNs credentials yet, ...: syncPushRegistration retries on the next app start.
+    logger.warn("Push registration failed:", error);
+  }
+}
+
+let asking: Promise<void> | null = null;
+
+/**
+ * Ask for notification permission, once ever, and register the device when it is granted.
+ * Call it after a successful create (client, product, invoice, expense, AI extraction), never
+ * at launch. Fire and forget; it never throws.
+ */
+export function maybeAskForPushPermission(): Promise<void> {
+  if (!asking) {
+    asking = ask().finally(() => {
+      asking = null;
+    });
+  }
+  return asking;
+}
+
+async function ask(): Promise<void> {
+  try {
+    if (!pushPlatform()) return;
+    if (await settingsStorage.hasAskedPushPermission()) return;
+
+    await delay(ASK_DELAY_MS);
+    const current = await Notifications.getPermissionsAsync();
+    if (current.status === "granted") {
+      await settingsStorage.markPushPermissionAsked();
+      await registerToken();
+      return;
+    }
+    if (current.status === "denied" && !current.canAskAgain) {
+      await settingsStorage.markPushPermissionAsked();
+      return;
+    }
+
+    await ensureAndroidChannel();
+    // Mark first: if the app is killed while the prompt is up, we still don't ask twice.
+    await settingsStorage.markPushPermissionAsked();
+    const result = await Notifications.requestPermissionsAsync();
+    if (result.status === "granted") await registerToken();
+  } catch (error) {
+    logger.warn("Push permission request failed:", error);
+  }
+}
+
+/**
+ * On app start (signed in): if permission is granted and the current token isn't registered
+ * yet (the first attempt was offline, the token rotated, a different account signed in), register it.
+ */
+export async function syncPushRegistration(): Promise<void> {
+  if (!pushPlatform()) return;
+  if ((await getPushPermissionStatus()) !== "granted") return;
+  await registerToken();
+}
+
+/** Logout: tell the backend to forget this device (best effort). Call before the auth tokens are cleared. */
+export async function unregisterPushToken(): Promise<void> {
+  try {
+    const token = await settingsStorage.getRegisteredPushToken();
+    if (!token) return;
+    await settingsStorage.clearRegisteredPushToken();
+    await userApi.deletePushToken(token);
+  } catch (error) {
+    logger.warn("Could not remove push token on logout:", error);
+  }
+}
+
+const NOTIFICATION_ROUTES = {
+  "invoyq://invoices/create": "/(tabs)/invoices/create",
+} as const;
+
+/** Screen for a notification's `data.url`, or null for a URL we don't know. */
+export function routeForNotificationUrl(
+  url: unknown,
+): (typeof NOTIFICATION_ROUTES)[keyof typeof NOTIFICATION_ROUTES] | null {
+  if (typeof url !== "string") return null;
+  return url in NOTIFICATION_ROUTES
+    ? NOTIFICATION_ROUTES[url as keyof typeof NOTIFICATION_ROUTES]
+    : null;
+}

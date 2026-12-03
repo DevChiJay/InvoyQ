@@ -1,6 +1,7 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { expensesApi } from '@/services/api/expenses';
 import { ExpenseCreate, ExpenseUpdate, ExpenseListParams } from '@/types/expense';
+import { maybeAskForPushPermission } from "@/services/notifications";
 
 export const EXPENSE_KEYS = {
   all: ['expenses'] as const,
@@ -48,6 +49,7 @@ export function useCreateExpense() {
     mutationFn: (data: ExpenseCreate) => expensesApi.create(data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: EXPENSE_KEYS.all });
+      void maybeAskForPushPermission();
     },
   });
 }

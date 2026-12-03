@@ -50,6 +50,10 @@ export const STORAGE_KEYS = {
   FIRST_INVOICE_CREATED: "invoyq_first_invoice_created",
   // Suffixed with the user id, so each account on the device sees the welcome once
   WELCOME_SEEN_PREFIX: "invoyq_welcome_seen_",
+  // Push: we ask for notification permission once per device, after the first successful action
+  PUSH_PERMISSION_ASKED: "push_permission_asked",
+  // The Expo push token this device last registered with the backend (to delete it on logout)
+  PUSH_TOKEN: "invoyq_push_token",
 };
 
 export const CURRENCIES = {

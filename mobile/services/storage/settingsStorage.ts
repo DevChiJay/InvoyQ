@@ -39,6 +39,49 @@ export const settingsStorage = {
     }
   },
 
+  async hasAskedPushPermission(): Promise<boolean> {
+    try {
+      return (await AsyncStorage.getItem(STORAGE_KEYS.PUSH_PERMISSION_ASKED)) === 'true';
+    } catch (error) {
+      // If storage fails, don't risk asking again and again
+      logger.error('Error reading push permission flag:', error);
+      return true;
+    }
+  },
+
+  async markPushPermissionAsked(): Promise<void> {
+    try {
+      await AsyncStorage.setItem(STORAGE_KEYS.PUSH_PERMISSION_ASKED, 'true');
+    } catch (error) {
+      logger.error('Error saving push permission flag:', error);
+    }
+  },
+
+  async getRegisteredPushToken(): Promise<string | null> {
+    try {
+      return await AsyncStorage.getItem(STORAGE_KEYS.PUSH_TOKEN);
+    } catch (error) {
+      logger.error('Error reading push token:', error);
+      return null;
+    }
+  },
+
+  async setRegisteredPushToken(token: string): Promise<void> {
+    try {
+      await AsyncStorage.setItem(STORAGE_KEYS.PUSH_TOKEN, token);
+    } catch (error) {
+      logger.error('Error saving push token:', error);
+    }
+  },
+
+  async clearRegisteredPushToken(): Promise<void> {
+    try {
+      await AsyncStorage.removeItem(STORAGE_KEYS.PUSH_TOKEN);
+    } catch (error) {
+      logger.error('Error clearing push token:', error);
+    }
+  },
+
   async clearPreferences(): Promise<void> {
     try {
       await AsyncStorage.removeItem(STORAGE_KEYS.USER_PREFERENCES);

@@ -1,5 +1,5 @@
 import { apiClient } from "./client";
-import { UserRead, UserUpdate } from "@/types/auth";
+import { PushPlatform, UserRead, UserUpdate } from "@/types/auth";
 
 export const userApi = {
   getMe: async (): Promise<UserRead> => {
@@ -42,6 +42,20 @@ export const userApi = {
       new_password: newPassword,
     });
     return response.data;
+  },
+
+  registerPushToken: async (
+    token: string,
+    platform: PushPlatform,
+  ): Promise<void> => {
+    await apiClient.post("/me/push-tokens", { token, platform });
+  },
+
+  deletePushToken: async (token: string): Promise<void> => {
+    // Short timeout: this runs on logout and must never hold it up
+    await apiClient.delete(`/me/push-tokens/${encodeURIComponent(token)}`, {
+      timeout: 5000,
+    });
   },
 
   deleteAccount: async (): Promise<void> => {

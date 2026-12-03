@@ -6,6 +6,7 @@ import {
 } from "@tanstack/react-query";
 import { clientsApi } from "@/services/api/clients";
 import { ClientCreate, ClientUpdate } from "@/types/client";
+import { maybeAskForPushPermission } from "@/services/notifications";
 
 export const CLIENT_KEYS = {
   all: ["clients"] as const,
@@ -68,6 +69,7 @@ export function useCreateClient() {
     mutationFn: (data: ClientCreate) => clientsApi.create(data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: CLIENT_KEYS.all });
+      void maybeAskForPushPermission();
     },
   });
 }
