@@ -240,7 +240,7 @@ SMTP_FROM=noreply@invoiq.com
 |--------|----------|-------------|---------------|
 | POST | `/v1/payments/subscribe` | Start Paystack checkout → `{authorization_url, reference}` (web only; 403 for the apps; 409 if a Paystack subscription is `active`/`attention` or Pro is active; 409 with the open checkout's `authorization_url` if one was started in the last 10 minutes) | Yes |
 | GET | `/v1/payments/verify/{reference}` | Verify with Paystack after the return redirect; grants Pro. 202 `{status: "pending"}` while Paystack is still processing | Yes |
-| GET | `/v1/payments/subscription` | `{plan, status, current_period_end, next_charge_date, cancel_at_period_end}` | Yes |
+| GET | `/v1/payments/subscription` | `{plan, status, current_period_end, next_charge_date, cancel_at_period_end, has_open_subscription}` | Yes |
 | POST | `/v1/payments/subscription/cancel` | Stop renewals; Pro lasts until the paid period ends | Yes |
 | GET | `/v1/payments/subscription/update-card` | `{url}` of Paystack's manage page (web only) | Yes |
 | POST | `/v1/payments/webhook/paystack` | Paystack webhook (HMAC-SHA512 signature checked first; 401 if bad) | No |
@@ -259,6 +259,12 @@ days of the old one are not added.
    add `--apply` (test key) or `--apply --live`. Or in the Paystack dashboard: Products → Plans →
    Create plan, NGN 15,000, interval Monthly. Put the `PLN_...` code in `PAYSTACK_PLAN_CODE_NGN`.
    Test and live plans have different codes.
+
+   **Renewals must charge exactly `PRO_PRICE_NGN_KOBO` (1500000 kobo, NGN 15,000).** A charge
+   only grants Pro when its amount equals that price, in NGN, on our plan. Do not turn on
+   "pass transaction fees to customers" in Paystack and do not change the plan amount without
+   changing `PRO_PRICE_NGN_KOBO` too: a charge for any other amount is ignored (logged as "not
+   a Pro charge") and the customer pays without getting Pro.
 2. **Webhook URL** (Paystack dashboard → Settings → API Keys & Webhooks):
    - test: `https://<tunnel-or-staging>/v1/payments/webhook/paystack`
    - live: `https://<api-host>/v1/payments/webhook/paystack`
