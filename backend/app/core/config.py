@@ -8,6 +8,17 @@ load_dotenv()
 
 _FRONTEND_URL = os.getenv("FRONTEND_URL", "http://localhost:3000")
 
+
+def parse_ship_date(value: str | None) -> date | None:
+    """GROWTH_SHIP_DATE (YYYY-MM-DD) as a date; blank means unset. A bad value fails at startup.
+
+    Field defaults are not validated by pydantic, so the env text must be parsed here: a raw
+    string would make every growth-message date comparison raise.
+    """
+    value = (value or "").strip()
+    return date.fromisoformat(value) if value else None
+
+
 class Settings(BaseModel):
     ENV: str = os.getenv("ENV", "development")
     SECRET_KEY: str = os.getenv("SECRET_KEY", "dev-secret-key")
@@ -50,7 +61,7 @@ class Settings(BaseModel):
     EXPO_ACCESS_TOKEN: str | None = os.getenv("EXPO_ACCESS_TOKEN") or None
     GROWTH_SEND_WINDOW: str = os.getenv("GROWTH_SEND_WINDOW", "09-19")  # Africa/Lagos hours, "start-end"
     # Users verified before this date (YYYY-MM-DD) get no welcome email / nudge 1.
-    GROWTH_SHIP_DATE: date | None = os.getenv("GROWTH_SHIP_DATE") or None
+    GROWTH_SHIP_DATE: date | None = parse_ship_date(os.getenv("GROWTH_SHIP_DATE"))
     # Screenshot shown in nudge 1; the email has no image while this is empty.
     GROWTH_NUDGE1_IMAGE_URL: str = os.getenv("GROWTH_NUDGE1_IMAGE_URL", "").strip()
     
