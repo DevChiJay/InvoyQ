@@ -179,7 +179,7 @@ export default function SettingsScreen() {
       </Card>
 
       <Text style={[styles.sectionTitle, { color: colors.textSecondary }]}>
-        NOTIFICATIONS
+        EMAIL
       </Text>
 
       <Card variant="elevated" style={styles.section}>
@@ -190,20 +190,6 @@ export default function SettingsScreen() {
           value={notifications.emailTips}
           onValueChange={notifications.setEmailTips}
           disabled={!notifications.ready}
-          colors={colors}
-        />
-        <View style={[styles.divider, { backgroundColor: colors.border }]} />
-        <ToggleItem
-          icon="notifications-outline"
-          title="Tips as notifications"
-          subtitle={
-            notifications.pushBlockedByOs
-              ? "Notifications are off for InvoyQ. Turn them on in your phone's settings."
-              : "Occasional reminders on this phone"
-          }
-          value={notifications.pushTips && !notifications.pushBlockedByOs}
-          onValueChange={notifications.setPushTips}
-          disabled={!notifications.ready || notifications.pushBlockedByOs}
           colors={colors}
         />
       </Card>

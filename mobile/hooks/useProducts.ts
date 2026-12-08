@@ -10,7 +10,6 @@ import {
   ProductUpdate,
   ProductQuantityAdjustment,
 } from "@/types/product";
-import { maybeAskForPushPermission } from "@/services/notifications";
 
 export const PRODUCT_KEYS = {
   all: ["products"] as const,
@@ -75,7 +74,6 @@ export function useCreateProduct() {
     mutationFn: (data: ProductCreate) => productsApi.create(data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: PRODUCT_KEYS.all });
-      void maybeAskForPushPermission();
     },
   });
 }

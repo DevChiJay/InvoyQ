@@ -43,8 +43,6 @@ export interface UserRead {
   subscription_end_date?: string | null;
   /** true = no tips by email */
   growth_email_opt_out?: boolean;
-  /** true = no tips as push notifications */
-  push_opt_out?: boolean;
 }
 
 export interface LoginRequest {
@@ -67,10 +65,7 @@ export interface UserUpdate extends ReferralAnswer {
   tax_id?: string;
   website?: string;
   growth_email_opt_out?: boolean;
-  push_opt_out?: boolean;
 }
-
-export type PushPlatform = "ios" | "android";
 
 export interface UserBusinessInfo {
   full_name: string | null;

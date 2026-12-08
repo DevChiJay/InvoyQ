@@ -2,7 +2,6 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { authApi } from '@/services/api/auth';
 import { userApi } from '@/services/api/user';
 import { tokenStorage } from '@/services/storage/tokenStorage';
-import { unregisterPushToken } from '@/services/notifications';
 import { router } from 'expo-router';
 import { GoogleSignin } from '@react-native-google-signin/google-signin';
 import { LoginRequest, RegisterRequest, UserRead, UserUpdate } from '@/types/auth';
@@ -57,8 +56,6 @@ export function useAuth() {
   // Logout mutation
   const logoutMutation = useMutation({
     mutationFn: async () => {
-      // Needs the access token, so it goes before the tokens are cleared. Best effort.
-      await unregisterPushToken();
       await authApi.logout(); // This will call the API and remove tokens
       // Forget the native Google account too, so the next "Continue with Google" shows the account picker.
       await GoogleSignin.signOut().catch(() => undefined);

@@ -4,8 +4,8 @@ import { AppState, Linking, Platform } from "react-native";
 import { userApi } from "@/services/api/user";
 import { describeError, logger } from "@/utils/logger";
 
-// The share sheet has to be fully gone before the OS review sheet can appear over the invoice.
-const SHEET_DISMISS_DELAY_MS = 1000;
+// Let the screen change to the new invoice finish before the OS review sheet appears over it.
+const SETTLE_DELAY_MS = 1000;
 
 const PLAY_STORE_REVIEW_URL =
   "https://play.google.com/store/apps/details?id=com.invoyq.app";
@@ -15,10 +15,10 @@ const delay = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve,
 let running = false;
 
 /**
- * Call right after an invoice was shared or downloaded successfully (the share/print call
- * resolved without throwing), and nowhere else: never from a button, never in a catch block.
- * The backend decides when to ask (3rd share, then at most every 90 days); the OS decides
- * whether the sheet really shows. Offline or any failure does nothing. Fire and forget.
+ * Call right after a new invoice was created and the user has left the success alert, and
+ * nowhere else: never from a button, never in a catch block. The backend decides when to ask
+ * (3rd invoice, then at most every 90 days); the OS decides whether the sheet really shows.
+ * Offline or any failure does nothing. Fire and forget.
  */
 export async function maybeRequestReview(): Promise<void> {
   if (running) return;
@@ -27,11 +27,11 @@ export async function maybeRequestReview(): Promise<void> {
     const net = await NetInfo.fetch();
     if (net.isConnected === false) return;
 
-    const { request_review } = await userApi.recordInvoiceShared();
+    const { request_review } = await userApi.recordInvoiceSaved();
     if (!request_review) return;
     if (!(await StoreReview.hasAction())) return;
 
-    await delay(SHEET_DISMISS_DELAY_MS);
+    await delay(SETTLE_DELAY_MS);
     // The user may have left the app during the wait; the OS would drop the sheet silently, so
     // don't ask (and don't record a prompt that never showed).
     if (AppState.currentState !== "active") return;
@@ -48,10 +48,9 @@ export async function maybeRequestReview(): Promise<void> {
 export function getStoreReviewUrl(): string | null {
   if (Platform.OS === "android") return PLAY_STORE_REVIEW_URL;
   if (Platform.OS === "ios") {
-    const appStoreId = process.env.EXPO_PUBLIC_APP_STORE_ID;
-    return appStoreId
-      ? `https://apps.apple.com/app/id${appStoreId}?action=write-review`
-      : null;
+    // InvoyQ's App Store id; EXPO_PUBLIC_APP_STORE_ID overrides it (same default as app.config.ts).
+    const appStoreId = process.env.EXPO_PUBLIC_APP_STORE_ID || "6761304674";
+    return `https://apps.apple.com/app/id${appStoreId}?action=write-review`;
   }
   return null;
 }

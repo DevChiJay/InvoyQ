@@ -21,6 +21,7 @@ import { useTheme } from "@/hooks/useTheme";
 import { useClientSearch, useCreateClient } from "@/hooks/useClients";
 import { useProducts, useCreateProduct, useNextSku } from "@/hooks/useProducts";
 import { useCreateInvoice } from "@/hooks/useInvoices";
+import { maybeRequestReview } from "@/services/review";
 import { useDebounce } from "@/hooks/useDebounce";
 import { useBusinessReminder } from "@/hooks/useBusinessReminder";
 import { ClientOut } from "@/types/client";
@@ -707,6 +708,9 @@ export default function CreateInvoiceScreen() {
             if (isFirstInvoice && shouldShowReminder) {
               setTimeout(() => setShowBusinessReminderModal(true), 500);
             }
+            // Invoice saved and the success alert is gone: count it; the backend says if this
+            // is the moment for the store review prompt (3rd invoice, then every 90 days).
+            void maybeRequestReview();
           },
         },
       ]);
@@ -793,7 +797,7 @@ export default function CreateInvoiceScreen() {
           {clientSuggestion && !formData.client_id && (
             <Card variant="outlined" style={styles.section}>
               <Text style={[styles.aiText, { color: colors.text }]}>
-                {clientSuggestion.name ?? clientSuggestion.email} isn't in your
+                {clientSuggestion.name ?? clientSuggestion.email} isn&apos;t in your
                 clients yet.
               </Text>
               <Button

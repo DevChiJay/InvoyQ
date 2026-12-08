@@ -73,7 +73,7 @@ class UserInDB(UserOut):
     growth_email_opt_out_at: Optional[datetime] = None
     push_opt_out: bool = False
     review_prompt_requested_at: Optional[datetime] = None
-    invoice_share_count: int = 0
+    invoice_saved_count: int = 0
     
     class Config:
         populate_by_name = True
@@ -299,11 +299,11 @@ class UserRepository(BaseRepository[UserInDB]):
         )
         return result.matched_count > 0
 
-    async def increment_invoice_share_count(self, user_id: str) -> Optional[UserInDB]:
-        """Atomically count one more successful invoice share/download; returns the updated user."""
+    async def increment_invoice_saved_count(self, user_id: str) -> Optional[UserInDB]:
+        """Atomically count one more invoice created in the app; returns the updated user."""
         doc = await self.collection.find_one_and_update(
             {"_id": self._to_object_id(user_id)},
-            {"$inc": {"invoice_share_count": 1}},
+            {"$inc": {"invoice_saved_count": 1}},
             return_document=ReturnDocument.AFTER,
         )
         if not doc:

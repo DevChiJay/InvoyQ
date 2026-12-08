@@ -75,19 +75,19 @@ async def delete_push_token(
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
-@router.post("/me/invoice-shared")
-async def invoice_shared(
+@router.post("/me/invoice-saved")
+async def invoice_saved(
     current_user: UserInDB = Depends(get_current_user),
     db: AsyncIOMotorDatabase = Depends(get_database),
 ):
-    """The app calls this after a successful invoice share/download. Counts it and says whether
-    to show the OS review prompt now (3rd share, then at most every 90 days)."""
-    user = await UserRepository(db).increment_invoice_share_count(current_user.id)
+    """The app calls this after it creates an invoice. Counts it and says whether
+    to show the OS review prompt now (3rd invoice, then at most every 90 days)."""
+    user = await UserRepository(db).increment_invoice_saved_count(current_user.id)
     if not user:
         raise HTTPException(status_code=404, detail="User not found")
     return {
         "request_review": should_request_review(
-            user.invoice_share_count, user.review_prompt_requested_at, datetime.utcnow()
+            user.invoice_saved_count, user.review_prompt_requested_at, datetime.utcnow()
         )
     }
 

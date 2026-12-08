@@ -11,7 +11,6 @@ import { Card, ErrorState } from '@/components/ui';
 import { confirmDelete, showError, confirmAction } from '@/utils/alerts';
 import { formatCurrency, formatDate } from '@/utils/formatters';
 import { generateInvoiceHTML } from '@/utils/invoicePrint';
-import { maybeRequestReview } from '@/services/review';
 import { MIN_TOUCH_TARGET } from '@/constants/colors';
 
 const getStatusColor = (status: string, colors: any) => {
@@ -162,8 +161,6 @@ export default function InvoiceDetailScreen() {
         });
       }
 
-      // Reached only when the share/print call resolved without throwing: a successful share.
-      void maybeRequestReview();
     } catch (error: any) {
       console.error('Print error:', error);
       Alert.alert(

@@ -23,7 +23,6 @@ import { BorderRadius, MIN_TOUCH_TARGET } from "@/constants/colors";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import NetInfo from "@react-native-community/netinfo";
 import { applyUpdateIfAvailable } from "@/utils/updates";
-import { useNotificationRouting } from "@/hooks/useNotificationRouting";
 
 // OTA updates: wait this long on the startup spinner, and re-check on return to the app after
 // this long in the background (a quick app switch shouldn't reload and lose a half-filled form).
@@ -40,9 +39,6 @@ export default function RootLayout() {
   const hasNavigated = useRef(false);
   const segments = useSegments();
   const router = useRouter();
-
-  // Tapping a push notification opens the screen its data.url points at
-  useNotificationRouting();
 
   // Function to check auth state
   const checkAuth = async () => {

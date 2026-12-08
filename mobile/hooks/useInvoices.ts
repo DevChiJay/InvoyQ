@@ -13,7 +13,6 @@ import {
 } from "@/types/invoice";
 import { PRODUCT_KEYS } from "./useProducts";
 import { USAGE_KEYS } from "./useUsage";
-import { maybeAskForPushPermission } from "@/services/notifications";
 
 const PAGE_SIZE = 50;
 
@@ -70,7 +69,6 @@ export function useCreateInvoice() {
     mutationFn: (data: InvoiceCreate) => invoicesApi.create(data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: INVOICE_KEYS.all });
-      void maybeAskForPushPermission();
       // Also invalidate products if product_items were used
       queryClient.invalidateQueries({ queryKey: PRODUCT_KEYS.all });
     },

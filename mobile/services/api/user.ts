@@ -1,5 +1,5 @@
 import { apiClient } from "./client";
-import { PushPlatform, UserRead, UserUpdate } from "@/types/auth";
+import { UserRead, UserUpdate } from "@/types/auth";
 
 export const userApi = {
   getMe: async (): Promise<UserRead> => {
@@ -44,23 +44,9 @@ export const userApi = {
     return response.data;
   },
 
-  registerPushToken: async (
-    token: string,
-    platform: PushPlatform,
-  ): Promise<void> => {
-    await apiClient.post("/me/push-tokens", { token, platform });
-  },
-
-  deletePushToken: async (token: string): Promise<void> => {
-    // Short timeout: this runs on logout and must never hold it up
-    await apiClient.delete(`/me/push-tokens/${encodeURIComponent(token)}`, {
-      timeout: 5000,
-    });
-  },
-
-  /** Count one successful invoice share/download; says whether to ask for a store review now. */
-  recordInvoiceShared: async (): Promise<{ request_review: boolean }> => {
-    const response = await apiClient.post("/me/invoice-shared", undefined, {
+  /** Count one invoice created in the app; says whether to ask for a store review now. */
+  recordInvoiceSaved: async (): Promise<{ request_review: boolean }> => {
+    const response = await apiClient.post("/me/invoice-saved", undefined, {
       timeout: 8000,
     });
     return response.data;

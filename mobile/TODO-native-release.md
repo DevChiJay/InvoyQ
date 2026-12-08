@@ -23,10 +23,10 @@ Play filters out devices without these features. Android adds both requirements 
 - [ ] Check the Play Console warning clears on the new bundle.
 
 ## 5. 1.3.0 contents
-- 1.3.0 adds `expo-notifications` + `expo-store-review` (native modules) and resets `runtimeVersion`, so this release needs a new store build and no OTA from 1.2.x reaches it (and the 1.2.x runtime can't run this code).
-- The review prompt can't be checked from TestFlight (Apple never shows it there) or a dev build on Android (Play shows it only for Play-installed builds). Check the share counting and the request on an internal-testing Play build; on iOS only confirm nothing crashes.
+- 1.3.0 adds `expo-store-review` (native module) and resets `runtimeVersion`, so this release needs a new store build and no OTA from 1.2.x reaches it (and the 1.2.x runtime can't run this code).
+- The review prompt can't be checked from TestFlight (Apple never shows it there) or a sideloaded Android build (Play shows it only for Play-installed builds). It needs no keys or EAS variables. Store builds show it after the 3rd invoice created in the app, as the OS allows.
 - `npx expo-doctor` (not caused by 1.3.0) flags the missing peer `expo-font` (needed by `@expo/vector-icons`) and 9 Expo SDK 54 patch bumps (`npx expo install --check`). Fix both in this release's native build.
 - The runtime version is already reset in source: `app.config.ts` has `version: "1.3.0"` and `runtimeVersion: { policy: "appVersion" }` (item 1 above is done).
-- Push does not work until the credentials exist in EAS: an FCM V1 service account key plus `google-services.json` for Android, and an APNs key for iOS. Without them `getExpoPushTokenAsync` fails and the app just skips registration.
-- Set `EXPO_PUBLIC_APP_STORE_ID` (EAS environment variable) once the iOS app has an App Store id, so `ios.appStoreUrl` is written into the config.
-- Nothing has been built or run from this checkout; test a `preview` build on both platforms (permission prompt after the first create, notification tap opens New Invoice, logout removes the token).
+- Push notifications were taken out of the app for 1.3.0 (they needed Firebase, an APNs key and `google-services.json`). Bringing them back later means re-adding `expo-notifications` plus those credentials.
+- The App Store id (6761304674) is built into `app.config.ts` and `services/review.ts`; `EXPO_PUBLIC_APP_STORE_ID` only overrides it.
+- Nothing has been built or run from this checkout; test a `preview` build on both platforms (create invoices, Settings → Rate InvoyQ opens the store, nothing crashes).
