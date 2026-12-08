@@ -11,15 +11,15 @@ App Store Connect warning ITMS-90725 on 1.2.1: built with the iOS 26.0 SDK. From
 - [ ] Confirm `plugins/withPodsDeploymentTarget` handles every pod (Xcode 27 rejects pod targets below iOS 15).
 
 ## 3. Android: turn on R8 (Play "DEX code optimization", obfuscation 1%)
-- [ ] `npx expo install expo-build-properties` and add it to `plugins` with `android: { enableMinifyInReleaseBuilds: true, enableShrinkResourcesInReleaseBuilds: true }`.
+- [x] `expo-build-properties` installed and in `plugins` with `android: { enableMinifyInReleaseBuilds: true, enableShrinkResourcesInReleaseBuilds: true }` (1.3.0).
 - [ ] Release-build test of anything reached indirectly through reflection: Google sign-in, image picker, PDF print and share, date picker, secure storage. Add ProGuard rules where something breaks.
-- [ ] Upload the R8 `mapping.txt` to Play so crash reports stay readable.
+- [ ] Check Play Console shows no "missing deobfuscation file" warning on the 1.3.0 bundle (the app bundle carries `mapping.txt`, so Play should pick it up; upload it by hand only if the warning appears).
 
 ## 4. Android: mark hardware features optional (Play device-availability warning)
 Play filters out devices without these features. Android adds both requirements on its own:
 - `android.hardware.screen.portrait`: comes from `orientation: "portrait"`.
 - `android.hardware.wifi`: comes from NetInfo's `ACCESS_WIFI_STATE` permission.
-- [ ] Add a config plugin in `plugins/` that writes `<uses-feature android:name="android.hardware.screen.portrait" android:required="false" />` and the same for `android.hardware.wifi` into the manifest. Don't edit `android/` by hand; it is generated.
+- [x] `plugins/withOptionalHardwareFeatures.js` (registered in `app.config.ts`, 1.3.0) writes `<uses-feature android:name="android.hardware.screen.portrait" android:required="false" />` and the same for `android.hardware.wifi` into the manifest. Don't edit `android/` by hand; it is generated.
 - [ ] Check the Play Console warning clears on the new bundle.
 
 ## 5. 1.3.0 contents

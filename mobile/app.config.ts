@@ -91,6 +91,19 @@ const config: ExpoConfig = {
     "expo-web-browser",
     // Xcode 27 fails the build on pods that still target iOS < 15; see the plugin.
     "./plugins/withPodsDeploymentTarget",
+    // Play hides the app from devices without a portrait screen or wifi unless both are optional.
+    "./plugins/withOptionalHardwareFeatures",
+    [
+      "expo-build-properties",
+      {
+        // R8: shrink and optimize release builds (Play's "DEX code optimization" warning). The app
+        // bundle carries the mapping file, so Play deobfuscates crash reports on its own.
+        android: {
+          enableMinifyInReleaseBuilds: true,
+          enableShrinkResourcesInReleaseBuilds: true,
+        },
+      },
+    ],
     // Native Google Sign-In. The plugin throws without an iOS URL scheme, so only add it
     // when the iOS client id is set; builds without it simply hide the Google button.
     ...(googleIosUrlScheme
