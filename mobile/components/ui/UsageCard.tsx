@@ -25,12 +25,30 @@ function formatResetDate(iso: string): string {
 type UsageRowProps = {
   label: string;
   counter: UsageCounter;
+  /** Pro shows "Unlimited" for a counter without a limit; Free hides it. */
+  showUnlimited?: boolean;
 };
 
-function UsageRow({ label, counter }: UsageRowProps) {
+function UsageRow({ label, counter, showUnlimited = false }: UsageRowProps) {
   const { colors } = useTheme();
   const { used, limit } = counter;
-  if (limit === null) return null;
+  if (limit === null) {
+    if (!showUnlimited) return null;
+    return (
+      <View
+        style={styles.row}
+        accessible
+        accessibilityLabel={`${label}: unlimited`}
+      >
+        <View style={styles.rowHeader}>
+          <Text style={[styles.rowLabel, { color: colors.textSecondary }]}>
+            {label}
+          </Text>
+          <Text style={[styles.rowValue, { color: colors.text }]}>Unlimited</Text>
+        </View>
+      </View>
+    );
+  }
 
   const percent = limit > 0 ? (used / limit) * 100 : 100;
   const atLimit = used >= limit;
@@ -65,15 +83,21 @@ function UsageRow({ label, counter }: UsageRowProps) {
 }
 
 /**
- * Free plan allowance for the month. Renders nothing while loading, on error,
- * or when both limits are unlimited (Pro), so it never gets in the way.
+ * This month's usage: the Free allowance, or for Pro the raised limits ("Unlimited" when a
+ * counter has none). Renders nothing while loading or on error. Never shows prices or upgrade text.
  */
 export function UsageCard({ style }: UsageCardProps) {
   const { colors } = useTheme();
   const { data } = useUsage();
 
   if (!data) return null;
-  if (data.invoices.limit === null && data.extractions.limit === null) {
+  const isPro = data.plan === "pro";
+  // Free always has limits; if both are somehow absent there is nothing to show.
+  if (
+    !isPro &&
+    data.invoices.limit === null &&
+    data.extractions.limit === null
+  ) {
     return null;
   }
 
@@ -82,10 +106,18 @@ export function UsageCard({ style }: UsageCardProps) {
   return (
     <Card variant="elevated" style={style}>
       <Text style={[styles.title, { color: colors.text }]}>
-        Free plan usage
+        {isPro ? "Pro plan" : "Free plan usage"}
       </Text>
-      <UsageRow label="Invoices" counter={data.invoices} />
-      <UsageRow label="AI extractions" counter={data.extractions} />
+      <UsageRow
+        label="Invoices"
+        counter={data.invoices}
+        showUnlimited={isPro}
+      />
+      <UsageRow
+        label="AI extractions"
+        counter={data.extractions}
+        showUnlimited={isPro}
+      />
       {resets ? (
         <Text style={[styles.footer, { color: colors.textTertiary }]}>
           Resets on {resets}

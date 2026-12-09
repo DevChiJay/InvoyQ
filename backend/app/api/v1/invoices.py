@@ -2,7 +2,7 @@ from typing import List, Optional
 from decimal import Decimal, ROUND_HALF_UP
 from datetime import date
 import datetime as dt
-from fastapi import APIRouter, Depends, HTTPException, status, Response, Query
+from fastapi import APIRouter, Depends, Header, HTTPException, status, Response, Query
 from motor.motor_asyncio import AsyncIOMotorDatabase
 from pymongo.errors import DuplicateKeyError
 
@@ -18,6 +18,7 @@ from app.schemas.invoice_mongo import (
 )
 from app.services.email import email_service
 from app.services.plans import INVOICES, UsageService
+from app.utils.platform import PLATFORM_HEADER, client_platform_for_limits
 from app.utils.transactions import transaction_session
 from app.core.rate_limiter import email_send_rate_limiter
 from pydantic import BaseModel
@@ -169,7 +170,9 @@ async def get_invoice_stats(
 async def create_invoice(
     payload: InvoiceCreate,
     db: AsyncIOMotorDatabase = Depends(get_database),
-    current_user: UserInDB = Depends(get_current_user)
+    current_user: UserInDB = Depends(get_current_user),
+    x_client_platform: Optional[str] = Header(None, alias=PLATFORM_HEADER),
+    user_agent: Optional[str] = Header(None),
 ):
     """
     Create a new invoice.
@@ -197,7 +200,7 @@ async def create_invoice(
     
     # Count one invoice against the plan; it is given back if the invoice can't be created.
     usage = UsageService(db)
-    ticket = await usage.consume(current_user, INVOICES)
+    ticket = await usage.consume(current_user, INVOICES, platform=client_platform_for_limits(x_client_platform, user_agent))
 
     try:
         # Retry logic for handling race conditions (max 3 attempts)

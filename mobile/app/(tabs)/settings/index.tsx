@@ -7,6 +7,7 @@ import {
   Alert,
   Image,
   Linking,
+  Switch,
 } from "react-native";
 import { Stack, router } from "expo-router";
 import { useTabBarInset } from "@/hooks/useTabBarInset";
@@ -19,10 +20,15 @@ import { Button } from "@/components/ui/Button";
 import { Spacing, BorderRadius } from "@/constants/colors";
 import { Typography } from "@/constants/typography";
 import { Ionicons } from "@expo/vector-icons";
+import { ProBadge } from "@/components/ui/ProBadge";
+import { isProActive } from "@/utils/plan";
+import { useNotificationSettings } from "@/hooks/useNotificationSettings";
+import { getStoreReviewUrl, openStoreReviewPage } from "@/services/review";
 
 export default function SettingsScreen() {
   const { user, logout } = useAuth();
   const { colors } = useTheme();
+  const notifications = useNotificationSettings();
   const { contentBottom } = useTabBarInset();
   const [isChecking, setIsChecking] = useState(false);
   const [updateMessage, setUpdateMessage] = useState<string | null>(null);
@@ -127,9 +133,15 @@ export default function SettingsScreen() {
               </View>
             )}
             <View style={styles.profileInfo}>
-              <Text style={[styles.userName, { color: colors.text }]}>
-                {user?.full_name || "User"}
-              </Text>
+              <View style={styles.nameRow}>
+                <Text
+                  style={[styles.userName, { color: colors.text }]}
+                  numberOfLines={1}
+                >
+                  {user?.full_name || "User"}
+                </Text>
+                {isProActive(user) && <ProBadge />}
+              </View>
               <Text style={[styles.userEmail, { color: colors.textSecondary }]}>
                 {user?.email}
               </Text>
@@ -165,6 +177,27 @@ export default function SettingsScreen() {
           colors={colors}
         />
       </Card>
+
+      <Text style={[styles.sectionTitle, { color: colors.textSecondary }]}>
+        EMAIL
+      </Text>
+
+      <Card variant="elevated" style={styles.section}>
+        <ToggleItem
+          icon="mail-outline"
+          title="Tips by email"
+          subtitle="Short emails that help you get started"
+          value={notifications.emailTips}
+          onValueChange={notifications.setEmailTips}
+          disabled={!notifications.ready}
+          colors={colors}
+        />
+      </Card>
+      {notifications.error && (
+        <Text style={[styles.toggleError, { color: colors.errorText }]}>
+          Could not save that change. Check your connection and try again.
+        </Text>
+      )}
 
       <Text style={[styles.sectionTitle, { color: colors.textSecondary }]}>
         APP
@@ -205,6 +238,20 @@ export default function SettingsScreen() {
           }
           colors={colors}
         />
+        {getStoreReviewUrl() && (
+          <>
+            <View
+              style={[styles.divider, { backgroundColor: colors.border }]}
+            />
+            <SettingItem
+              icon="star-outline"
+              title="Rate InvoyQ"
+              subtitle="Leave a review in the store"
+              onPress={openStoreReviewPage}
+              colors={colors}
+            />
+          </>
+        )}
       </Card>
 
       {/* Logout Button */}
@@ -313,6 +360,51 @@ function SettingItem({
   );
 }
 
+interface ToggleItemProps {
+  icon: keyof typeof Ionicons.glyphMap;
+  title: string;
+  subtitle: string;
+  value: boolean;
+  onValueChange: (value: boolean) => void;
+  disabled?: boolean;
+  colors: ReturnType<typeof useTheme>["colors"];
+}
+
+function ToggleItem({
+  icon,
+  title,
+  subtitle,
+  value,
+  onValueChange,
+  disabled,
+  colors,
+}: ToggleItemProps) {
+  return (
+    <View style={styles.settingItem}>
+      <View
+        style={[styles.iconContainer, { backgroundColor: colors.primarySoft }]}
+      >
+        <Ionicons name={icon} size={20} color={colors.primaryText} />
+      </View>
+      <View style={styles.settingInfo}>
+        <Text style={[styles.settingTitle, { color: colors.text }]}>
+          {title}
+        </Text>
+        <Text style={[styles.settingSubtitle, { color: colors.textSecondary }]}>
+          {subtitle}
+        </Text>
+      </View>
+      <Switch
+        value={value}
+        onValueChange={onValueChange}
+        disabled={disabled}
+        trackColor={{ true: colors.primary }}
+        accessibilityLabel={title}
+      />
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
   container: {
     flex: 1,
@@ -349,10 +441,20 @@ const styles = StyleSheet.create({
   profileInfo: {
     flex: 1,
   },
+  nameRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: Spacing.sm,
+    marginBottom: 4,
+  },
   userName: {
+    flexShrink: 1,
     fontSize: Typography.sizes.xl,
     fontWeight: Typography.weights.semibold,
-    marginBottom: 4,
+  },
+  toggleError: {
+    fontSize: Typography.sizes.sm,
+    marginBottom: Spacing.sm,
   },
   userEmail: {
     fontSize: Typography.sizes.sm,

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { CreditCard, HelpCircle, LogOut, Settings, Shield, Wallet } from "lucide-react";
+import { HelpCircle, LogOut, Settings, Shield, Wallet } from "lucide-react";
 import { useAuthStore } from "@/stores/auth-store";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
@@ -52,11 +52,6 @@ export default function UserMenu() {
         <DropdownMenuItem asChild>
           <Link href="/dashboard/settings/billing">
             <Wallet /> Plan &amp; billing
-          </Link>
-        </DropdownMenuItem>
-        <DropdownMenuItem asChild>
-          <Link href="/dashboard/payments">
-            <CreditCard /> Payment history
           </Link>
         </DropdownMenuItem>
         {user?.is_admin && (

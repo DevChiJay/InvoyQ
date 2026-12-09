@@ -32,6 +32,8 @@ import {
 import { useClients, useClientStats, CLIENT_KEYS } from "@/hooks/useClients";
 import { USAGE_KEYS } from "@/hooks/useUsage";
 import { UsageCard } from "@/components/ui/UsageCard";
+import { ProBadge } from "@/components/ui/ProBadge";
+import { isProActive } from "@/utils/plan";
 import { formatCurrency, formatDate } from "@/utils/formatters";
 import { router, useNavigation } from "expo-router";
 import { useTheme } from "@/hooks/useTheme";
@@ -193,9 +195,12 @@ export default function DashboardScreen() {
             <Text style={[styles.greeting, { color: colors.textSecondary }]}>
               Welcome back,
             </Text>
-            <Text style={[styles.userName, { color: colors.text }]}>
-              {user?.full_name || "User"}!
-            </Text>
+            <View style={styles.nameRow}>
+              <Text style={[styles.userName, { color: colors.text }]}>
+                {user?.full_name || "User"}!
+              </Text>
+              {isProActive(user) && <ProBadge />}
+            </View>
           </View>
         </View>
 
@@ -678,6 +683,11 @@ const styles = StyleSheet.create({
   },
   greeting: {
     fontSize: Typography.sizes.md,
+  },
+  nameRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: Spacing.sm,
   },
   userName: {
     fontSize: Typography.sizes["2xl"],

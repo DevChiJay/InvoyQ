@@ -17,7 +17,7 @@ npm run build:ios | build:android | build:all   # EAS builds (profiles in eas.js
 ```
 
 - There is **no test runner** (no Jest config or test files, despite `README.md` claiming Jest/RNTL). Verify by type-checking and running the app.
-- **`npm run lint` does not work**: `eslint` is not a dependency and there is no ESLint config.
+- `npm run lint` works (ESLint 9 + `eslint-config-expo/flat`, config in `eslint.config.js`). It still reports 13 errors (all `react/no-unescaped-entities`) and ~78 warnings in older files; touched files must add none.
 - `npm run type-check` currently reports 7 errors that predate you. Compare against that baseline rather than expecting a clean run, and don't add to it.
 - `README.md` is a stale "implementation complete" summary; don't trust it. `../STANDARD-IMPLEMENTATION-FOR-NEW-APPS.md` (repo root) holds the UI conventions: always apply `useSafeAreaInsets()` bottom padding to ScrollViews/footers, wrap forms in `KeyboardAvoidingView` (`padding` on iOS, `height` on Android) with `keyboardShouldPersistTaps="handled"`.
 
@@ -25,7 +25,7 @@ npm run build:ios | build:android | build:all   # EAS builds (profiles in eas.js
 
 - `app.config.ts` (not `app.json`) is the Expo config. Project-specific values come from env vars so the repo holds no real ids: `EAS_PROJECT_ID`, `EXPO_OWNER`, `EXPO_PUBLIC_GOOGLE_CLIENT_ID_IOS|ANDROID`, `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID`. Locally these live in git-ignored `.env`; on EAS they are hosted environment variables. The iOS Google URL scheme is derived at config time from the iOS client id.
 - The API URL is read as `EXPO_PUBLIC_API_BASE_URL` in `constants/config.ts`, and `API_CONFIG.BASE_URL` appends `/v1`. `.env.example` is out of date: it lists `..._DEV`/`..._PROD` variants that the code never reads. In production builds an invalid or non-HTTPS URL throws at startup.
-- `ios/` and `android/` are git-ignored generated native projects (prebuild output), as are `dist/` and `.env`, so don't edit them by hand; change `app.config.ts`/plugins instead. `runtimeVersion` is currently **pinned to `"1.2.0"`** (app version 1.2.1) so one OTA reaches both the 1.2.0 and 1.2.1 store binaries, which share the same native code. Any native change (new native dependency, Expo SDK bump, config-plugin change) must change it, by going back to `{ policy: "appVersion" }` or using a new string, or OTA updates will hit an incompatible binary.
+- `ios/` and `android/` are git-ignored generated native projects (prebuild output), as are `dist/` and `.env`, so don't edit them by hand; change `app.config.ts`/plugins instead. `runtimeVersion` is `{ policy: "appVersion" }` (app version 1.3.0, which added `expo-store-review`), so an OTA only reaches binaries of the same app version. Bump `version` with any native change (new native dependency, Expo SDK bump, config-plugin change).
 - Imports use the `@/` alias for the `mobile/` root. `experiments.typedRoutes` is on.
 
 ## Architecture
@@ -49,10 +49,14 @@ npm run build:ios | build:android | build:all   # EAS builds (profiles in eas.js
 
 **Welcome**: `hooks/useWelcome.ts` + `components/onboarding/WelcomeModal.tsx`, rendered on the home tab. It shows once per account per device (AsyncStorage `WELCOME_SEEN_PREFIX + userId`), and only while the user has 0 invoices. If `referral_source` is unset (Google signups), it also asks "How did you hear about InvoyQ?" (`components/auth/ReferralSourcePicker.tsx`, also on the register form). It is a modal, not a route, because the root layout's one-shot guard would bounce a non-`(tabs)` route.
 
+**Email tips and Pro**: the app has no push notifications (no `expo-notifications`; the backend's push code stays off with `PUSH_ENABLED=false`). Settings has a "Tips by email" switch (`useNotificationSettings`, inverse of `growth_email_opt_out`). `ProBadge` shows for `isProActive(user)` (`utils/plan.ts`). **iOS/Android show no price, upgrade button or web-checkout pointer**; keep it that way.
+
+**Review prompt**: `services/review.ts` `maybeRequestReview()` is called after a new invoice is created, when the user taps OK on the success alert (`invoices/create.tsx`). It POSTs `/v1/me/invoice-saved`; when `request_review` is true (3rd invoice, then every 90 days) and `StoreReview.hasAction()`, it waits ~1 s for the screen change and requests the OS sheet only if `AppState` is still `active`, then POSTs `/v1/me/review-prompt`. Offline or any failure does nothing.
+
 **OTA updates**: `utils/updates.ts` `applyUpdateIfAvailable` checks, downloads and `reloadAsync`s a published update. The root layout runs it on startup (behind the loading spinner, 5 s cap) and on return to the app after ≥ 15 min in the background. If it times out it never reloads mid-use; the download applies on the next launch. It is JS only, so it ships OTA to any binary with a matching `runtimeVersion`. Settings keeps its manual "Check for updates".
 
 **Theming**: `useTheme()` returns `Colors.light` or `Colors.dark` from `constants/colors.ts` based on the system scheme (no manual toggle). Use it instead of hard-coded colors; the root layout's loading and connection-error screens are the exception and are hard-coded light.
 
-**Other utilities**: `utils/logger.ts` (use instead of `console`; level- and `__DEV__`-aware), `utils/analytics.ts` (placeholder, no provider wired), `utils/fileValidation.ts` (checks and sanitizes picked files before upload), `utils/invoicePrint.ts` (invoice PDF via `expo-print` + `expo-sharing`), `utils/formatters.ts` (currency/date/phone).
+**Other utilities**: `utils/logger.ts` (use instead of `console`; level- and `__DEV__`-aware; never log a caught API error object, it carries the Authorization header: pass `describeError(error)`), `utils/analytics.ts` (placeholder, no provider wired), `utils/fileValidation.ts` (checks and sanitizes picked files before upload), `utils/invoicePrint.ts` (invoice PDF via `expo-print` + `expo-sharing`), `utils/formatters.ts` (currency/date/phone).
 
 `.github/skills/` contains TypeScript, React-component and Tailwind style guides written for AI assistants. Follow `clean-typescript` for new code: prefer `type` aliases, avoid `any`, non-null `!` and `enum`, and use `unknown`/union types or `as const` objects instead. The `modern-tailwind` guide doesn't apply here, since styling uses React Native `StyleSheet`.

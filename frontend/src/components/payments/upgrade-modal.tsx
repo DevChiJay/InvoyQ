@@ -9,8 +9,10 @@ import {
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { CheckCircle2, Crown, Loader2, CreditCard } from "lucide-react";
-import { useCreateSubscription } from "@/lib/hooks/use-payments";
-import { useGeolocation } from "@/lib/hooks/use-geolocation";
+import { paymentErrorMessage, useStartCheckout } from "@/lib/hooks/use-payments";
+import { PRO_PRICE_NGN } from "@/constants/plans";
+import { useUsage } from "@/lib/hooks/use-usage";
+import { proExtractionsPhrase } from "@/lib/plan";
 import { toast } from "sonner";
 
 interface UpgradeModalProps {
@@ -19,31 +21,23 @@ interface UpgradeModalProps {
 }
 
 export function UpgradeModal({ open, onClose }: UpgradeModalProps) {
-  const { currencyInfo, isLoading: geoLoading } = useGeolocation();
-  const createSubscription = useCreateSubscription();
+  const startCheckout = useStartCheckout();
+  const { data: usage } = useUsage();
+  const extractions = proExtractionsPhrase(usage?.pro_extractions_limit);
+  const features = ["Unlimited invoices", extractions.charAt(0).toUpperCase() + extractions.slice(1)];
+  // Stay disabled after success: the browser is on its way to Paystack.
+  const busy = startCheckout.isPending || startCheckout.isSuccess;
 
   const handleUpgrade = () => {
-    const callbackUrl = `${window.location.origin}/dashboard/settings/billing?verify=true`;
-
-    toast.promise(
-      createSubscription.mutateAsync({
-        provider: "paystack",
-        currency: currencyInfo.currency,
-        callback_url: callbackUrl,
-      }),
-      {
-        loading: "Preparing payment link...",
-        success: (data) => {
-          // Redirect to payment page
-          window.location.href = data.payment_url;
-          return "Redirecting to payment...";
-        },
-        error: "Failed to create payment link. Please try again.",
-      }
-    );
+    startCheckout.mutate(undefined, {
+      onSuccess: (session) => {
+        window.location.assign(session.authorization_url);
+      },
+      onError: (error) => {
+        toast.error(paymentErrorMessage(error));
+      },
+    });
   };
-
-  const features = ["Unlimited invoices", "Unlimited AI extractions"];
 
   return (
     <Dialog open={open} onOpenChange={onClose}>
@@ -54,7 +48,7 @@ export function UpgradeModal({ open, onClose }: UpgradeModalProps) {
             <DialogTitle>Upgrade to Pro</DialogTitle>
           </div>
           <DialogDescription>
-            Remove the monthly limits on invoices and AI extractions
+            Go beyond the Free plan&apos;s monthly limits on invoices and AI extractions
           </DialogDescription>
         </DialogHeader>
 
@@ -62,10 +56,8 @@ export function UpgradeModal({ open, onClose }: UpgradeModalProps) {
           {/* Pricing */}
           <div className="bg-accent p-4 rounded-lg">
             <div className="text-center">
-              <div className="text-3xl font-bold">
-                {currencyInfo.symbol}{currencyInfo.price.toLocaleString()}
-              </div>
-              <div className="text-sm text-muted-foreground">{currencyInfo.period}</div>
+              <div className="text-3xl font-bold">₦{PRO_PRICE_NGN.toLocaleString("en-NG")}</div>
+              <div className="text-sm text-muted-foreground">/month</div>
             </div>
           </div>
 
@@ -88,30 +80,21 @@ export function UpgradeModal({ open, onClose }: UpgradeModalProps) {
             <div>
               <div className="text-sm font-medium">Pay with Paystack</div>
               <div className="text-xs text-muted-foreground">
-                Credit/Debit Card, Bank Transfer
+                Renews every month. Cancel any time.
               </div>
             </div>
           </div>
 
           {/* Action Buttons */}
           <div className="flex gap-2">
-            <Button
-              variant="outline"
-              onClick={onClose}
-              className="flex-1"
-              disabled={createSubscription.isPending}
-            >
+            <Button variant="outline" onClick={onClose} className="flex-1" disabled={busy}>
               Cancel
             </Button>
-            <Button
-              onClick={handleUpgrade}
-              className="flex-1"
-              disabled={createSubscription.isPending}
-            >
-              {createSubscription.isPending ? (
+            <Button onClick={handleUpgrade} className="flex-1" disabled={busy}>
+              {busy ? (
                 <>
                   <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                  Processing...
+                  Taking you to Paystack...
                 </>
               ) : (
                 <>

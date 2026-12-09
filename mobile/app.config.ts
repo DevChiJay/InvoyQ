@@ -18,6 +18,10 @@ const iosGoogleClientId = process.env.EXPO_PUBLIC_GOOGLE_CLIENT_ID_IOS ?? "";
 
 // The iOS URL scheme for Google Sign-In is the reversed iOS client ID. The
 // @react-native-google-signin plugin below registers it in Info.plist.
+// App Store id of InvoyQ (the number in its apps.apple.com URL). EXPO_PUBLIC_APP_STORE_ID
+// overrides it, e.g. for a separate test app.
+const appStoreId = process.env.EXPO_PUBLIC_APP_STORE_ID || "6761304674";
+
 const googleIosUrlScheme = iosGoogleClientId
   ? `com.googleusercontent.apps.${iosGoogleClientId.replace(".apps.googleusercontent.com", "")}`
   : undefined;
@@ -25,11 +29,10 @@ const googleIosUrlScheme = iosGoogleClientId
 const config: ExpoConfig = {
   name: "Invoyq",
   slug: "invoyq",
-  version: "1.2.1",
-  // Pinned to the live 1.2.0 binaries' runtime so one `eas update` reaches both 1.2.0 and
-  // 1.2.1 installs (1.2.1 has no native changes). Switch back to { policy: "appVersion" }
-  // (or bump this string) as soon as a release changes native code or dependencies.
-  runtimeVersion: "1.2.0",
+  version: "1.3.0",
+  // 1.3.0 adds a native module (expo-store-review), so OTA updates must only
+  // reach binaries of the same app version.
+  runtimeVersion: { policy: "appVersion" },
   // Native only: without this, `eas update` (--platform=all) also exports web and fails,
   // because react-native-web isn't installed.
   platforms: ["ios", "android"],
@@ -47,6 +50,7 @@ const config: ExpoConfig = {
   ios: {
     supportsTablet: true,
     bundleIdentifier: "com.invoyq.app",
+    appStoreUrl: `https://apps.apple.com/app/id${appStoreId}`,
     infoPlist: {
       NSCameraUsageDescription:
         "This app uses the camera to capture receipts and documents.",
@@ -61,6 +65,7 @@ const config: ExpoConfig = {
       backgroundColor: "#6366F1",
     },
     package: "com.invoyq.app",
+    playStoreUrl: "https://play.google.com/store/apps/details?id=com.invoyq.app",
     permissions: [
       "android.permission.CAMERA",
       "android.permission.READ_EXTERNAL_STORAGE",
@@ -86,6 +91,19 @@ const config: ExpoConfig = {
     "expo-web-browser",
     // Xcode 27 fails the build on pods that still target iOS < 15; see the plugin.
     "./plugins/withPodsDeploymentTarget",
+    // Play hides the app from devices without a portrait screen or wifi unless both are optional.
+    "./plugins/withOptionalHardwareFeatures",
+    [
+      "expo-build-properties",
+      {
+        // R8: shrink and optimize release builds (Play's "DEX code optimization" warning). The app
+        // bundle carries the mapping file, so Play deobfuscates crash reports on its own.
+        android: {
+          enableMinifyInReleaseBuilds: true,
+          enableShrinkResourcesInReleaseBuilds: true,
+        },
+      },
+    ],
     // Native Google Sign-In. The plugin throws without an iOS URL scheme, so only add it
     // when the iOS client id is set; builds without it simply hide the Google button.
     ...(googleIosUrlScheme

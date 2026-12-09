@@ -6,6 +6,7 @@ and profile management.
 """
 
 from motor.motor_asyncio import AsyncIOMotorDatabase
+from pymongo import ReturnDocument
 from app.repositories.base import BaseRepository
 from app.schemas.user import UserOut, UserCreate, UserUpdate, normalize_email
 from typing import Optional
@@ -26,7 +27,14 @@ class UserInDB(UserOut):
     subscription_provider_id: Optional[str] = None
     subscription_start_date: Optional[datetime] = None
     subscription_end_date: Optional[datetime] = None
+    # Paystack's own next charge date (the end date carries a one-day buffer on top of it)
+    subscription_next_payment_date: Optional[datetime] = None
     subscription_updated_at: Optional[datetime] = None
+
+    # Paystack subscription (internal; never part of API responses)
+    paystack_customer_code: Optional[str] = None
+    paystack_subscription_code: Optional[str] = None
+    paystack_email_token: Optional[str] = None
     
     # Business/Profile details
     avatar_url: Optional[str] = None
@@ -58,6 +66,14 @@ class UserInDB(UserOut):
     # "How did you hear about InvoyQ?"
     referral_source: Optional[str] = None
     referral_source_other: Optional[str] = None
+
+    # Growth messages
+    verified_at: Optional[datetime] = None  # set when the email is verified (signup time for Google users)
+    growth_email_opt_out: bool = False
+    growth_email_opt_out_at: Optional[datetime] = None
+    push_opt_out: bool = False
+    review_prompt_requested_at: Optional[datetime] = None
+    invoice_saved_count: int = 0
     
     class Config:
         populate_by_name = True
@@ -188,6 +204,7 @@ class UserRepository(BaseRepository[UserInDB]):
                 registration_source="ios"
             )
         """
+        now = datetime.utcnow()
         doc = {
             "email": normalize_email(email),
             "full_name": full_name,
@@ -202,8 +219,11 @@ class UserRepository(BaseRepository[UserInDB]):
             "registration_source": registration_source,
             "referral_source": referral_source,
             "referral_source_other": referral_source_other,
-            "created_at": datetime.utcnow(),
-            "updated_at": datetime.utcnow()
+            "verified_at": now if is_verified else None,
+            "growth_email_opt_out": False,
+            "push_opt_out": False,
+            "created_at": now,
+            "updated_at": now
         }
         
         result = await self.collection.insert_one(doc)
@@ -236,7 +256,7 @@ class UserRepository(BaseRepository[UserInDB]):
     
     async def verify_email(self, user_id: str) -> Optional[UserInDB]:
         """
-        Mark user's email as verified and clear verification token.
+        Mark user's email as verified (recording verified_at) and clear verification token.
         
         Args:
             user_id: User ID
@@ -249,6 +269,7 @@ class UserRepository(BaseRepository[UserInDB]):
             {
                 "$set": {
                     "is_verified": True,
+                    "verified_at": datetime.utcnow(),
                     "updated_at": datetime.utcnow()
                 },
                 "$unset": {
@@ -265,6 +286,39 @@ class UserRepository(BaseRepository[UserInDB]):
         result["_id"] = str(result["_id"])
         return UserInDB(**result)
     
+    async def set_growth_email_opt_out(self, user_id: str, opt_out: bool) -> bool:
+        """Turn growth emails off (unsubscribe link) or back on. False if the user doesn't exist."""
+        now = datetime.utcnow()
+        result = await self.collection.update_one(
+            {"_id": self._to_object_id(user_id)},
+            {"$set": {
+                "growth_email_opt_out": opt_out,
+                "growth_email_opt_out_at": now if opt_out else None,
+                "updated_at": now,
+            }},
+        )
+        return result.matched_count > 0
+
+    async def increment_invoice_saved_count(self, user_id: str) -> Optional[UserInDB]:
+        """Atomically count one more invoice created in the app; returns the updated user."""
+        doc = await self.collection.find_one_and_update(
+            {"_id": self._to_object_id(user_id)},
+            {"$inc": {"invoice_saved_count": 1}},
+            return_document=ReturnDocument.AFTER,
+        )
+        if not doc:
+            return None
+        doc["_id"] = str(doc["_id"])
+        return UserInDB(**doc)
+
+    async def set_review_prompt_requested(self, user_id: str, at: datetime) -> bool:
+        """Record that the OS review prompt was requested. False if the user doesn't exist."""
+        result = await self.collection.update_one(
+            {"_id": self._to_object_id(user_id)},
+            {"$set": {"review_prompt_requested_at": at}},
+        )
+        return result.matched_count > 0
+
     async def update_subscription(
         self,
         user_id: str,
@@ -429,6 +483,67 @@ class UserRepository(BaseRepository[UserInDB]):
             "subscription_updated_at": now,
             "updated_at": now,
         }
+
+    async def get_by_paystack_subscription_code(self, code: str) -> Optional[UserInDB]:
+        if not code:
+            return None
+        return await self.get_one({"paystack_subscription_code": code})
+
+    async def get_by_paystack_customer_code(self, code: str) -> Optional[UserInDB]:
+        if not code:
+            return None
+        return await self.get_one({"paystack_customer_code": code})
+
+    async def update_paystack_subscription(
+        self,
+        user_id: str,
+        end_date_at_least: Optional[datetime] = None,
+        status_if_extended: Optional[str] = None,
+        next_payment_date_at_least: Optional[datetime] = None,
+        start_date_at_least: Optional[datetime] = None,
+        **fields,
+    ) -> bool:
+        """Write Paystack subscription fields in one atomic update.
+
+        ``end_date_at_least`` uses Mongo's ``$max`` so ``subscription_end_date`` only ever moves
+        forward: replayed or out-of-order events cannot shorten or double-extend the paid period.
+        ``status_if_extended`` is written as ``subscription_status`` only when this update moves the
+        end date forward (no end date yet, or an earlier one), so a retried old charge cannot
+        flip a cancelled subscription back to active. ``next_payment_date_at_least`` moves
+        ``subscription_next_payment_date`` (Paystack's own next charge date) forward the same way.
+        ``start_date_at_least`` moves ``subscription_start_date`` forward the same way (a replayed
+        older charge cannot pull it back). ``subscription_provider`` is always "paystack".
+        """
+        now = datetime.utcnow()
+        oid = self._to_object_id(user_id)
+        update: dict = {
+            "$set": {
+                **fields,
+                "subscription_provider": "paystack",
+                "subscription_updated_at": now,
+                "updated_at": now,
+            }
+        }
+        if next_payment_date_at_least is not None:
+            update["$max"] = {"subscription_next_payment_date": next_payment_date_at_least}
+        if start_date_at_least is not None:
+            update.setdefault("$max", {})["subscription_start_date"] = start_date_at_least
+        if end_date_at_least is not None:
+            update.setdefault("$max", {})["subscription_end_date"] = end_date_at_least
+            if status_if_extended is not None:
+                extending = {
+                    "_id": oid,
+                    "$or": [
+                        {"subscription_end_date": None},
+                        {"subscription_end_date": {"$lt": end_date_at_least}},
+                    ],
+                }
+                with_status = {**update, "$set": {**update["$set"], "subscription_status": status_if_extended}}
+                result = await self.collection.update_one(extending, with_status)
+                if result.matched_count:
+                    return True
+        result = await self.collection.update_one({"_id": oid}, update)
+        return result.matched_count > 0
 
     async def set_pro(self, user_id: str, is_pro: bool, days: Optional[int] = None) -> Optional[UserInDB]:
         """Grant (optionally for `days` days) or revoke Pro for one user."""

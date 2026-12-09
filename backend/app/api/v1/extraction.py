@@ -1,5 +1,5 @@
 from typing import Optional, Dict, Any
-from fastapi import APIRouter, Depends, UploadFile, File, Form, HTTPException, status, Request
+from fastapi import APIRouter, Depends, UploadFile, File, Form, Header, HTTPException, status, Request
 from motor.motor_asyncio import AsyncIOMotorDatabase
 
 from app.db.mongo import get_database
@@ -8,6 +8,7 @@ from app.repositories.user_repository import UserInDB
 from app.services.plans import EXTRACTIONS, UsageService
 from app.repositories.extraction_repository import ExtractionRepository
 from app.core.config import settings
+from app.utils.platform import PLATFORM_HEADER, client_platform_for_limits
 from app.services.openai_extractor import OpenAIExtractor
 from app.core.rate_limiter import extraction_rate_limiter, free_extract_rate_limiter
 
@@ -27,6 +28,8 @@ async def extract_job_details(
     provider: Optional[str] = None,
     text: Optional[str] = Form(default=None),
     file: Optional[UploadFile] = File(default=None),
+    x_client_platform: Optional[str] = Header(None, alias=PLATFORM_HEADER),
+    user_agent: Optional[str] = Header(None),
 ):
     # Acquire inputs; we send image directly to GPT-Vision (no local OCR)
     raw_text = (text or "").strip()
@@ -41,7 +44,7 @@ async def extract_job_details(
 
     # Count one extraction against the plan before calling OpenAI; a failed call gives it back.
     usage = UsageService(db)
-    ticket = await usage.consume(current_user, EXTRACTIONS)
+    ticket = await usage.consume(current_user, EXTRACTIONS, platform=client_platform_for_limits(x_client_platform, user_agent))
 
     extractor = get_extractor(provider)
     try:

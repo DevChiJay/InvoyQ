@@ -29,6 +29,20 @@ MONGO_INDEXES = {
         {
             "keys": [("created_at", -1)],
             "name": "idx_users_created"  # admin stats date ranges
+        },
+        {
+            "keys": [("verified_at", -1)],
+            "name": "idx_users_verified_at"  # growth job: recently verified users
+        },
+        {
+            "keys": [("paystack_subscription_code", 1)],
+            "sparse": True,
+            "name": "idx_users_paystack_subscription"  # webhook user lookup
+        },
+        {
+            "keys": [("paystack_customer_code", 1)],
+            "sparse": True,
+            "name": "idx_users_paystack_customer"  # webhook user lookup
         }
     ],
     
@@ -140,6 +154,63 @@ MONGO_INDEXES = {
             "keys": [("user_id", 1), ("period", 1)],
             "unique": True,
             "name": "idx_usage_user_period_unique"
+        }
+    ],
+
+    # Growth messages: one row per (user, message). The unique index is what stops two
+    # overlapping job runs from sending the same message twice.
+    "message_log": [
+        {
+            "keys": [("user_id", 1), ("message", 1)],
+            "unique": True,
+            "name": "idx_message_log_user_message_unique"
+        }
+    ],
+
+    # Paystack webhook deliveries already handled. Paystack events have no top-level id, so
+    # key = event + ":" + (data.id or data.subscription_code or data.invoice_code). The unique
+    # index makes a retried delivery a no-op.
+    "paystack_events": [
+        {
+            "keys": [("key", 1)],
+            "unique": True,
+            "name": "idx_paystack_events_key_unique"
+        }
+    ],
+
+    # Paystack webhook events whose background processing failed (Paystack will not retry
+    # after our 200). Replayed by key with scripts/replay_paystack_event.py --failed-key.
+    "paystack_events_failed": [
+        {
+            "keys": [("key", 1)],
+            "name": "idx_paystack_events_failed_key"
+        }
+    ],
+
+    # Paystack checkouts started by /v1/payments/subscribe. verify looks the reference up and
+    # requires it to belong to the caller.
+    "payment_attempts": [
+        {
+            "keys": [("reference", 1)],
+            "unique": True,
+            "name": "idx_payment_attempts_reference_unique"
+        },
+        {
+            "keys": [("user_id", 1), ("created_at", -1)],
+            "name": "idx_payment_attempts_user_created"
+        }
+    ],
+
+    # Expo push tokens, one per device
+    "push_tokens": [
+        {
+            "keys": [("token", 1)],
+            "unique": True,
+            "name": "idx_push_tokens_token_unique"
+        },
+        {
+            "keys": [("user_id", 1)],
+            "name": "idx_push_tokens_user"
         }
     ],
 

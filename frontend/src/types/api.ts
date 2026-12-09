@@ -292,27 +292,32 @@ export interface ExtractionResponse {
   parsed: ExtractedData;
 }
 
-// Payment Types
-export interface Payment {
-  id: string; // MongoDB ObjectId
-  payment_type: string;
-  amount: number;
-  currency: string;
-  provider: string;
-  provider_ref: string | null;
-  status: "pending" | "paid" | "failed" | "cancelled";
-  description: string | null;
-  created_at: string;
-  updated_at: string | null;
+// Pro subscription (GET /v1/payments/subscription). Timestamps are naive UTC ISO strings.
+export interface Subscription {
+  plan: "free" | "pro";
+  /** "active" | "non-renewing" | "attention" | "cancelled" | other, or null when never subscribed */
+  status: string | null;
+  current_period_end: string | null;
+  /** Only set while the subscription renews */
+  next_charge_date: string | null;
+  cancel_at_period_end: boolean;
+  /**
+   * A Paystack subscription is stored as active or failing (attention). It blocks a new checkout
+   * (409), so the way forward is "Update card", even when the plan is "free" because the paid
+   * period has run out.
+   */
+  has_open_subscription: boolean;
 }
 
-export interface SubscriptionStatus {
-  is_pro: boolean;
-  subscription_status: string | null;
-  subscription_provider: string | null;
-  subscription_start_date: string | null;
-  subscription_end_date: string | null;
-  days_remaining: number | null;
+/** GET /v1/payments/verify/{reference} once Paystack has settled (HTTP 200). */
+export interface VerifiedPayment extends Subscription {
+  payment_status: "success" | "failed";
+}
+
+/** POST /v1/payments/subscribe */
+export interface CheckoutSession {
+  authorization_url: string;
+  reference: string;
 }
 
 // Plan usage (GET /v1/usage)
@@ -330,6 +335,8 @@ export interface Usage {
   extractions: UsageCounter;
   /** False until online payments are connected; the UI offers "contact us" instead. */
   payments_enabled: boolean;
+  /** AI extractions a Pro plan allows per month; null means unlimited. Not sent to the apps. */
+  pro_extractions_limit?: number | null;
 }
 
 // Dashboard Types

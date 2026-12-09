@@ -12,6 +12,8 @@ from app.utils.logger import get_logger
 
 logger = get_logger(__name__)
 
+SMTP_TIMEOUT = 20  # seconds; a stuck SMTP server must not hang the caller
+
 
 class EmailService:
     """Service for sending emails via SMTP"""
@@ -26,7 +28,16 @@ class EmailService:
         self.use_tls = settings.SMTP_USE_TLS
         self.use_ssl = settings.SMTP_USE_SSL
     
-    def _send_email(self, to_email: str, subject: str, html_content: str, text_content: Optional[str] = None, attachments: Optional[list] = None) -> bool:
+    def _send_email(
+        self,
+        to_email: str,
+        subject: str,
+        html_content: str,
+        text_content: Optional[str] = None,
+        attachments: Optional[list] = None,
+        extra_headers: Optional[dict] = None,
+        from_name: Optional[str] = None,
+    ) -> bool:
         """Send an email using SMTP with optional attachments
         
         Args:
@@ -35,13 +46,17 @@ class EmailService:
             html_content: HTML email content
             text_content: Plain text fallback content
             attachments: List of tuples (filename, file_bytes)
+            extra_headers: Extra message headers (e.g. List-Unsubscribe for growth mail)
+            from_name: Sender display name; defaults to SMTP_FROM_NAME
         """
         try:
             # Create message
             msg = MIMEMultipart('alternative') if not attachments else MIMEMultipart('mixed')
             msg['Subject'] = subject
-            msg['From'] = f"{self.smtp_from_name} <{self.smtp_from_email}>"
+            msg['From'] = f"{from_name or self.smtp_from_name} <{self.smtp_from_email}>"
             msg['To'] = to_email
+            for name, value in (extra_headers or {}).items():
+                msg[name] = value
             
             # Create alternative part for text/html
             if attachments:
@@ -69,26 +84,44 @@ class EmailService:
             # Send email using SSL or TLS
             if self.use_ssl:
                 # Use SSL (port 465)
-                with smtplib.SMTP_SSL(self.smtp_host, self.smtp_port) as server:
+                with smtplib.SMTP_SSL(self.smtp_host, self.smtp_port, timeout=SMTP_TIMEOUT) as server:
                     if self.smtp_user and self.smtp_password:
                         server.login(self.smtp_user, self.smtp_password)
                     server.send_message(msg)
             else:
                 # Use TLS (port 587)
-                with smtplib.SMTP(self.smtp_host, self.smtp_port) as server:
+                with smtplib.SMTP(self.smtp_host, self.smtp_port, timeout=SMTP_TIMEOUT) as server:
                     if self.use_tls:
                         server.starttls()
                     if self.smtp_user and self.smtp_password:
                         server.login(self.smtp_user, self.smtp_password)
                     server.send_message(msg)
             
-            logger.info(f"Email sent successfully to {to_email}")
+            logger.info("Email sent successfully")  # no recipient address in logs
             return True
         
         except Exception as e:
-            logger.error(f"Failed to send email to {to_email}: {str(e)}")
+            logger.error("Failed to send email: %s", type(e).__name__)  # no address or server reply in logs
             raise  # Re-raise to provide better error feedback
     
+    def send_growth_email(self, to_email: str, content, unsubscribe_url: str) -> bool:
+        """Send a growth message (welcome / nudges) with one-click unsubscribe headers (RFC 8058).
+
+        `content` is an app.services.growth.messages.EmailContent. Transactional mail never goes
+        through here, so the growth opt-out never blocks it.
+        """
+        return self._send_email(
+            to_email,
+            content.subject,
+            content.html,
+            text_content=content.text,
+            extra_headers={
+                "List-Unsubscribe": f"<{unsubscribe_url}>",
+                "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
+            },
+            from_name="InvoyQ",
+        )
+
     def send_verification_email(self, to_email: str, verification_url: str, full_name: Optional[str] = None) -> bool:
         """Send email verification link to user"""
         display_name = full_name or to_email

@@ -23,3 +23,4 @@ export * from "./FAB";
 export * from "./BusinessReminderModal";
 export * from "./MonthNavigator";
 export * from "./UsageCard";
+export * from "./ProBadge";

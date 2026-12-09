@@ -64,6 +64,9 @@ class UserUpdate(BaseModel):
     website: Optional[str] = None
     referral_source: Optional[ReferralSource] = None
     referral_source_other: Optional[str] = None
+    # Growth messages: email nudges / push notifications. Transactional email is unaffected.
+    growth_email_opt_out: Optional[bool] = None
+    push_opt_out: Optional[bool] = None
 
     @model_validator(mode="after")
     def _clean_referral(self):
@@ -105,6 +108,10 @@ class UserRead(UserBase):
     # "How did you hear about InvoyQ?" (None = not answered yet)
     referral_source: str | None = None
     referral_source_other: str | None = None
+
+    # Growth messages
+    growth_email_opt_out: bool = False
+    push_opt_out: bool = False
 
     class Config:
         from_attributes = True

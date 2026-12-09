@@ -18,6 +18,7 @@ from pymongo import ReturnDocument
 from pymongo.errors import DuplicateKeyError
 
 from app.core.config import settings
+from app.utils.platform import is_app_platform
 
 INVOICES = "invoices"
 EXTRACTIONS = "extractions"
@@ -68,19 +69,38 @@ def _reset_label(now: Optional[datetime] = None) -> str:
     return f"{reset.day} {reset:%b}"
 
 
-def limit_reached_error(resource: str, limit: int, used: int, now: Optional[datetime] = None) -> HTTPException:
-    """403 with a structured detail. ``message`` is plain English so any client can show it as is."""
+def limit_reached_error(
+    resource: str,
+    limit: int,
+    used: int,
+    now: Optional[datetime] = None,
+    platform: str = "web",
+    pro: bool = False,
+) -> HTTPException:
+    """403 with a structured detail. ``message`` is plain English so any client can show it as is.
+
+    The iOS/Android apps must not show a price, an upgrade prompt or anything pointing at web
+    checkout, so for them the message stops after the reset date. A Pro user who hits a cap
+    (``PRO_EXTRACTIONS_PER_MONTH``) is not on the Free plan and has nothing to upgrade to.
+    """
     resets_at = period_bounds(now)[1]
+    app = is_app_platform(platform)
+    upsell = not app and not pro
     if resource == EXTRACTIONS:
+        plan_part = "" if pro else " on the Free plan"
         message = (
-            f"You've used all {limit} AI extractions on the Free plan this month. "
-            f"They reset on {_reset_label(now)}. Upgrade to Pro for unlimited extractions."
+            f"You've used all {limit} AI extractions{plan_part} this month. "
+            f"They reset on {_reset_label(now)}."
         )
+        if upsell:
+            message += " Upgrade to Pro for unlimited extractions."
     else:
         message = (
-            f"You've reached the Free plan limit of {limit} {_LABELS[resource]} this month. "
-            f"It resets on {_reset_label(now)}. Upgrade to Pro for unlimited invoices."
+            f"You've reached the {'monthly' if pro else 'Free plan'} limit of {limit} {_LABELS[resource]} this month. "
+            f"It resets on {_reset_label(now)}."
         )
+        if upsell:
+            message += " Upgrade to Pro for unlimited invoices."
     return HTTPException(
         status_code=status.HTTP_403_FORBIDDEN,
         detail={
@@ -139,7 +159,9 @@ class UsageService:
             pass  # A concurrent request created it first; read theirs.
         return await self.usage.find_one({"user_id": user_id, "period": period}) or {}
 
-    async def consume(self, user: Any, resource: str, now: Optional[datetime] = None) -> UsageTicket:
+    async def consume(
+        self, user: Any, resource: str, now: Optional[datetime] = None, platform: str = "web"
+    ) -> UsageTicket:
         """Use one unit of ``resource`` or raise the 403 limit error."""
         user_id = str(user.id)
         period = period_for(now)
@@ -156,7 +178,9 @@ class UsageService:
             )
             if updated is None:
                 doc = await self.usage.find_one({"user_id": user_id, "period": period}) or {}
-                raise limit_reached_error(resource, limit, int(doc.get(resource, limit)), now)
+                raise limit_reached_error(
+                    resource, limit, int(doc.get(resource, limit)), now, platform, pro=is_pro_active(user, now)
+                )
         return UsageTicket(user_id=user_id, period=period, resource=resource)
 
     async def refund(self, ticket: UsageTicket) -> None:
@@ -166,17 +190,21 @@ class UsageService:
             {"$inc": {ticket.resource: -1}},
         )
 
-    async def summary(self, user: Any, now: Optional[datetime] = None) -> Dict[str, Any]:
-        """Shape returned by ``GET /v1/usage``."""
+    async def summary(self, user: Any, now: Optional[datetime] = None, platform: str = "web") -> Dict[str, Any]:
+        """Shape returned by ``GET /v1/usage``. App platforms get no ``payments_enabled`` or ``pro_extractions_limit`` (no upgrade hints)."""
         user_id = str(user.id)
         period = period_for(now)
         doc = await self._ensure_period(user_id, period, now)
         limits = limits_for(user, now)
-        return {
+        result = {
             "plan": "pro" if is_pro_active(user, now) else "free",
             "period": period,
             "resets_at": period_bounds(now)[1].isoformat() + "Z",
             INVOICES: {"used": int(doc.get(INVOICES, 0)), "limit": limits[INVOICES]},
             EXTRACTIONS: {"used": int(doc.get(EXTRACTIONS, 0)), "limit": limits[EXTRACTIONS]},
-            "payments_enabled": settings.PAYMENTS_ENABLED,
         }
+        if not is_app_platform(platform):
+            result["payments_enabled"] = settings.PAYMENTS_ENABLED
+            # What Pro allows (null = unlimited), so the web upgrade copy never promises more than it gives.
+            result["pro_extractions_limit"] = settings.PRO_EXTRACTIONS_PER_MONTH
+        return result

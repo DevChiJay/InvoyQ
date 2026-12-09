@@ -116,8 +116,12 @@ STORAGE_LOCAL_DIR=./generated
 
 ### Payment Providers
 ```env
-PAYSTACK_SECRET_KEY=your-paystack-secret-key
+PAYSTACK_SECRET_KEY=sk_test_xxx          # sk_live_ only on production
+PAYSTACK_PUBLIC_KEY=pk_test_xxx          # only used for the mixed test/live key check
+PAYSTACK_PLAN_CODE_NGN=PLN_xxx           # the NGN 15,000/month plan (see "Paystack setup" below)
 PAYSTACK_BASE_URL=https://api.paystack.co
+# PAYSTACK_CALLBACK_URL defaults to $FRONTEND_URL/dashboard/settings/billing/return
+# PAYMENTS_ENABLED is true only when the secret key and plan code are both set
 ```
 
 ### Email (for verification emails)
@@ -234,10 +238,60 @@ SMTP_FROM=noreply@invoiq.com
 
 | Method | Endpoint | Description | Auth Required |
 |--------|----------|-------------|---------------|
-| POST | `/v1/payments/subscription/create` | Create subscription | Yes |
-| POST | `/v1/payments/subscription/verify` | Verify subscription | Yes |
-| GET | `/v1/payments/subscription/status` | Get subscription status | Yes |
-| POST | `/v1/payments/webhook/paystack` | Paystack webhook | No |
+| POST | `/v1/payments/subscribe` | Start Paystack checkout → `{authorization_url, reference}` (web only; 403 for the apps; 409 if a Paystack subscription is `active`/`attention` or Pro is active; 409 with the open checkout's `authorization_url` if one was started in the last 10 minutes) | Yes |
+| GET | `/v1/payments/verify/{reference}` | Verify with Paystack after the return redirect; grants Pro. 202 `{status: "pending"}` while Paystack is still processing | Yes |
+| GET | `/v1/payments/subscription` | `{plan, status, current_period_end, next_charge_date, cancel_at_period_end, has_open_subscription}` | Yes |
+| POST | `/v1/payments/subscription/cancel` | Stop renewals; Pro lasts until the paid period ends | Yes |
+| GET | `/v1/payments/subscription/update-card` | `{url}` of Paystack's manage page (web only) | Yes |
+| POST | `/v1/payments/webhook/paystack` | Paystack webhook (HMAC-SHA512 signature checked first; 401 if bad) | No |
+
+When payments are off (`PAYMENTS_ENABLED` false) subscribe/verify/cancel/update-card return
+503 `{"detail": "Payments are not available"}`. The query string Paystack appends to the
+callback (`?trxref=&reference=`) is never trusted; verify always asks Paystack.
+
+A user whose subscription is `non-renewing` or `cancelled` may subscribe again before their
+paid period ends. The new subscription's period starts from the new payment; the remaining
+days of the old one are not added.
+
+#### Paystack setup
+
+1. **Plan**: `python -m scripts.create_paystack_plan --name "InvoyQ Pro (NGN)"` (dry run), then
+   add `--apply` (test key) or `--apply --live`. Or in the Paystack dashboard: Products → Plans →
+   Create plan, NGN 15,000, interval Monthly. Put the `PLN_...` code in `PAYSTACK_PLAN_CODE_NGN`.
+   Test and live plans have different codes.
+
+   **Renewals must charge exactly `PRO_PRICE_NGN_KOBO` (1500000 kobo, NGN 15,000).** A charge
+   only grants Pro when its amount equals that price, in NGN, on our plan. Do not turn on
+   "pass transaction fees to customers" in Paystack and do not change the plan amount without
+   changing `PRO_PRICE_NGN_KOBO` too: a charge for any other amount is ignored (logged as "not
+   a Pro charge") and the customer pays without getting Pro.
+2. **Webhook URL** (Paystack dashboard → Settings → API Keys & Webhooks):
+   - test: `https://<tunnel-or-staging>/v1/payments/webhook/paystack`
+   - live: `https://<api-host>/v1/payments/webhook/paystack`
+3. **Callback URL** (sent with each checkout; override with `PAYSTACK_CALLBACK_URL`):
+   - test: `http://localhost:3000/dashboard/settings/billing/return`
+   - live: `https://invoyq.com/dashboard/settings/billing/return`
+
+**Recovering a webhook that failed to process.** The webhook answers Paystack 200 before
+processing, so Paystack does not retry a failure. A failed event is kept in the
+`paystack_events_failed` collection (`key`, `event`, `data`, `error_type`, `created_at`) and
+logged as `Paystack event <key> processing failed (<ErrorType>)`. After fixing the cause, apply
+it directly against the configured database (works with test or live keys, no signing):
+
+```bash
+python -m scripts.apply_failed_paystack_event <key>            # dry run: event, key, user id
+python -m scripts.apply_failed_paystack_event <key> --apply    # apply_event, then resolved_at
+```
+
+Applying is idempotent (the usual `paystack_events` dedupe applies). On a test-key server you
+can instead re-send it through the webhook with
+`python -m scripts.replay_paystack_event --failed-key <key> <webhook-url>` (signs with an
+`sk_test_` key only; sets `replayed_at` on a 2xx answer).
+
+Simulate a renewal or failed renewal against a running server with
+`python -m scripts.replay_paystack_event <event.json> <webhook-url>` (signs with the configured
+`sk_test_` key only; prints the HTTP status). `pytest -m paystack_live` runs the live test-mode
+check (needs an `sk_test_` key and `PAYSTACK_PLAN_CODE_NGN`); the default `pytest` excludes it.
 
 ### Reminders
 
@@ -377,6 +431,29 @@ docker-compose logs -f backend
 8. **Environment Variables**: Never commit `.env` file, use secure secrets management
 
 9. **Email**: Configure SMTP settings for email verification (Gmail, SendGrid, etc.)
+
+## ✉️ Growth emails
+
+Welcome email on verification, then two first-invoice nudges (24 h and 72 h after verification) for users with no invoices, by email and (if the app registered a push token) push. Rules: Africa/Lagos send window `GROWTH_SEND_WINDOW` (default `09-19`), at most one message per user per Lagos day, nothing after day 7 or once the user has any invoice (soft-deleted ones count). Every message is claimed in the `message_log` collection (unique on user + message) before sending, so overlapping runs never double-send, and nothing is retried.
+
+Settings: `GROWTH_EMAILS_ENABLED` (master switch, default off; also gates the inline welcome), `PUSH_ENABLED` (push needs both), `EXPO_ACCESS_TOKEN` (optional), `GROWTH_SHIP_DATE` (`YYYY-MM-DD`; users verified earlier are left alone; unset = nobody gets anything), `APP_BASE_URL` (unsubscribe links) and `FRONTEND_URL` (buttons, `/go/new-invoice`).
+
+The job runs from cron every 15 minutes. The venv path matches the deploy workflow's shared venv at `../../backend/venv`; create the log folder first with `mkdir -p logs` in the backend directory:
+
+```cron
+*/15 * * * * cd /var/www/…/backend && ../../backend/venv/bin/python -m app.jobs.nudges >> logs/nudges.log 2>&1
+```
+
+Each run prints one line with counts by final status, e.g. `welcome sent=2 skipped=1; nudge1 sent=3`.
+
+```bash
+python -m app.jobs.nudges --dry-run            # what is due now; claims and sends nothing
+python -m app.jobs.nudges --backfill-nudge2    # once, on ship day: Nudge 2 to users verified in the last 14 days with no invoices
+```
+
+Run the backfill **once, on ship day, between 09:00 and 19:00 Lagos time, with the cron entry paused** (comment it out, run `--backfill-nudge2 --dry-run`, then `--backfill-nudge2`, then re-enable cron). It doesn't apply the send window itself, and it skips anyone who already has a growth message.
+
+Emails carry `List-Unsubscribe` / `List-Unsubscribe-Post` (RFC 8058 one-click: mail clients `POST /v1/growth/unsubscribe?token=…`, which opts out directly). The footer link (`GET`) does not opt out, so link scanners can't unsubscribe anyone: it redirects to the web page `/unsubscribe?token=…`, whose confirm button POSTs and then shows `/unsubscribed`. Users can also switch `growth_email_opt_out` / `push_opt_out` via `PATCH /v1/me`. Verification, password-reset and reminder emails ignore the opt-out.
 
 ## 📝 API Response Examples
 

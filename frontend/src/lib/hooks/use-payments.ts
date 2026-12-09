@@ -1,6 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { isAxiosError } from 'axios';
 import { usersAPI, paymentsAPI } from '@/lib/api';
-import type { Payment } from '@/types/api';
+import { USAGE_QUERY_KEY } from '@/lib/hooks/use-usage';
+import type { CheckoutSession, Subscription } from '@/types/api';
 
 export interface SubscriptionStatus {
   is_pro: boolean;
@@ -11,24 +13,9 @@ export interface SubscriptionStatus {
   days_remaining: number | null;
 }
 
-export interface CreateSubscriptionRequest {
-  provider: 'paystack';
-  currency: string;
-  callback_url?: string;
-}
-
-export interface SubscriptionResponse {
-  payment_url: string;
-  reference: string;
-}
-
-export interface VerifyPaymentRequest {
-  reference: string;
-  provider: 'paystack';
-}
+export const SUBSCRIPTION_QUERY_KEY = ['subscription', 'summary'] as const;
 
 // Subscription status, read from the signed-in user's own record (GET /v1/me).
-// (The /v1/payments/subscription/status endpoint is not connected; see the payments requirements.)
 export function useSubscriptionStatus() {
   return useQuery<SubscriptionStatus>({
     queryKey: ['subscription', 'status'],
@@ -50,34 +37,80 @@ export function useSubscriptionStatus() {
   });
 }
 
-// Create subscription payment link
-export function useCreateSubscription() {
+/** Plan summary for the billing page (GET /v1/payments/subscription). */
+export function useSubscription() {
+  return useQuery<Subscription>({
+    queryKey: SUBSCRIPTION_QUERY_KEY,
+    queryFn: async () => (await paymentsAPI.getSubscription()).data,
+    staleTime: 30_000,
+    retry: 1,
+  });
+}
+
+/** Refetch everything that shows the plan: usage, subscription summary and the user record. */
+export function useRefreshPlan() {
   const queryClient = useQueryClient();
-  
-  return useMutation<SubscriptionResponse, Error, CreateSubscriptionRequest>({
-    mutationFn: async (data) => {
-      const response = await paymentsAPI.createSubscription(data);
-      return response.data;
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['subscription'] });
+  return () =>
+    Promise.all([
+      queryClient.invalidateQueries({ queryKey: USAGE_QUERY_KEY }),
+      queryClient.invalidateQueries({ queryKey: ['subscription'] }),
+      queryClient.invalidateQueries({ queryKey: ['user'] }),
+    ]);
+}
+
+/** A readable message for a failed payments request. */
+export function paymentErrorMessage(error: unknown): string {
+  if (isAxiosError(error)) {
+    const status = error.response?.status;
+    if (status === 503) return 'Online payment isn’t available right now. Please try again later.';
+    if (status === 502) return 'Paystack couldn’t be reached. Please try again in a moment.';
+    const detail = error.response?.data?.detail;
+    if (typeof detail === 'string' && detail) return detail;
+  }
+  return 'Something went wrong. Please try again.';
+}
+
+/**
+ * Start Paystack checkout. If a checkout was opened in the last 10 minutes the server answers
+ * 409 with its `authorization_url`; we continue with that one instead of failing.
+ */
+export function useStartCheckout() {
+  const refreshPlan = useRefreshPlan();
+
+  return useMutation<CheckoutSession, unknown>({
+    mutationFn: async () => {
+      try {
+        return (await paymentsAPI.subscribe()).data;
+      } catch (error) {
+        if (isAxiosError(error) && error.response?.status === 409) {
+          const data = error.response.data;
+          if (typeof data?.authorization_url === 'string' && data.authorization_url) {
+            return { authorization_url: data.authorization_url, reference: String(data.reference ?? '') };
+          }
+          // Already subscribed: the plan on screen is stale.
+          void refreshPlan();
+        }
+        throw error;
+      }
     },
   });
 }
 
-// Verify subscription payment
-export function useVerifyPayment() {
-  const queryClient = useQueryClient();
-  
-  return useMutation<{ message: string; is_pro: boolean }, Error, VerifyPaymentRequest>({
-    mutationFn: async (data) => {
-      const response = await paymentsAPI.verifyPayment(data);
-      return response.data;
-    },
+export function useCancelSubscription() {
+  const refreshPlan = useRefreshPlan();
+
+  return useMutation<Subscription, unknown>({
+    mutationFn: async () => (await paymentsAPI.cancelSubscription()).data,
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['subscription'] });
-      queryClient.invalidateQueries({ queryKey: ['user', 'me'] });
+      void refreshPlan();
     },
+  });
+}
+
+/** The Paystack-hosted page where the customer changes their card. */
+export function useUpdateCardLink() {
+  return useMutation<string, unknown>({
+    mutationFn: async () => (await paymentsAPI.getUpdateCardLink()).data.url,
   });
 }
 
@@ -86,17 +119,6 @@ export function useSendReminder() {
   return useMutation<{ status: string; invoice_id: string }, Error, string>({
     mutationFn: async (invoiceId) => {
       const response = await paymentsAPI.sendReminder(invoiceId);
-      return response.data;
-    },
-  });
-}
-
-// Get payment history
-export function usePaymentHistory(limit?: number, offset?: number) {
-  return useQuery<Payment[]>({
-    queryKey: ['payments', 'history', limit, offset],
-    queryFn: async () => {
-      const response = await paymentsAPI.getPaymentHistory(limit, offset);
       return response.data;
     },
   });

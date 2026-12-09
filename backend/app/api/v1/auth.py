@@ -1,8 +1,9 @@
 from datetime import datetime, timedelta
 from typing import Optional
+import asyncio
 import secrets
 
-from fastapi import APIRouter, Depends, HTTPException, status, Header
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status, Header
 from fastapi.security import OAuth2PasswordBearer, OAuth2PasswordRequestForm
 from jose import JWTError, jwt
 from motor.motor_asyncio import AsyncIOMotorDatabase
@@ -17,6 +18,7 @@ from app.core.security import verify_password, get_password_hash
 from app.services.email import email_service
 from app.core.rate_limiter import auth_rate_limiter, password_reset_rate_limiter
 from app.utils.platform import PLATFORM_HEADER, resolve_platform
+from app.jobs.nudges import send_welcome_now
 
 router = APIRouter()
 
@@ -28,6 +30,23 @@ def create_access_token(data: dict, expires_delta: Optional[timedelta] = None):
     expire = datetime.utcnow() + (expires_delta or timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES))
     to_encode.update({"exp": expire})
     return jwt.encode(to_encode, settings.SECRET_KEY, algorithm=settings.ALGORITHM)
+
+
+async def _send_welcome(db: AsyncIOMotorDatabase, user_id: str) -> None:
+    """Welcome email right after verification. Runs as a background task so slow SMTP never
+    stalls the auth request; the job sends it later if this fails before the message is claimed."""
+    try:
+        await send_welcome_now(db, user_id)
+    except Exception as exc:
+        logger.warning("Welcome email for user %s failed: %s", user_id, type(exc).__name__)
+
+
+async def _queue_welcome(background_tasks: Optional[BackgroundTasks], db: AsyncIOMotorDatabase, user_id: str) -> None:
+    """Queue the welcome to run after the response; without a BackgroundTasks (direct calls) send it now."""
+    if background_tasks is not None:
+        background_tasks.add_task(_send_welcome, db, user_id)
+    else:
+        await _send_welcome(db, user_id)
 
 
 def generate_verification_token() -> str:
@@ -140,7 +159,11 @@ async def login(
 
 
 @router.get("/verify-email", response_model=EmailVerificationResponse)
-async def verify_email(token: str, db: AsyncIOMotorDatabase = Depends(get_database)):
+async def verify_email(
+    token: str,
+    background_tasks: BackgroundTasks,
+    db: AsyncIOMotorDatabase = Depends(get_database),
+):
     """Verify user's email address using the token from email link"""
     user_repo = UserRepository(db)
     
@@ -155,6 +178,7 @@ async def verify_email(token: str, db: AsyncIOMotorDatabase = Depends(get_databa
     
     # Mark user as verified
     await user_repo.verify_email(user.id)
+    background_tasks.add_task(_send_welcome, db, user.id)
     
     return {
         "message": "Email verified successfully! You can now log in.",
@@ -209,7 +233,12 @@ def _is_true(value) -> bool:
     return value is True or str(value).lower() == "true"
 
 
-async def _find_or_create_google_user(user_repo: UserRepository, id_info: dict, registration_source: str = "web"):
+async def _find_or_create_google_user(
+    user_repo: UserRepository,
+    id_info: dict,
+    registration_source: str = "web",
+    background_tasks: Optional[BackgroundTasks] = None,
+):
     """
     Resolve a verified Google ID token payload to a user, creating or linking as needed.
 
@@ -250,14 +279,18 @@ async def _find_or_create_google_user(user_repo: UserRepository, id_info: dict, 
             update_data["oauth_provider_id"] = google_user_id
         if not user.avatar_url and avatar_url:
             update_data["avatar_url"] = avatar_url
-        if not user.is_verified:
+        newly_verified = not user.is_verified
+        if newly_verified:
             update_data["is_verified"] = True  # Google verified the email (checked above)
+            update_data["verified_at"] = datetime.utcnow()
         if update_data:
             await user_repo.update(user.id, update_data)
             user = await user_repo.get_by_id(user.id)
+        if newly_verified:
+            await _queue_welcome(background_tasks, user_repo.db, user.id)
         return user
 
-    return await user_repo.create_user(
+    user = await user_repo.create_user(
         email=email,
         full_name=full_name,
         oauth_provider="google",
@@ -266,7 +299,9 @@ async def _find_or_create_google_user(user_repo: UserRepository, id_info: dict, 
         is_verified=True,
         hashed_password=None,  # No password for OAuth users until they set one
         registration_source=registration_source,
-    )
+    )  # created verified, so verified_at is now
+    await _queue_welcome(background_tasks, user_repo.db, user.id)
+    return user
 
 
 @router.get("/google/login")
@@ -289,7 +324,11 @@ def google_login():
 
 
 @router.get("/google/callback")
-async def google_callback(code: str, db: AsyncIOMotorDatabase = Depends(get_database)):
+async def google_callback(
+    code: str,
+    background_tasks: BackgroundTasks,
+    db: AsyncIOMotorDatabase = Depends(get_database),
+):
     """Handle Google OAuth callback (web flow) and create/login user"""
     if not settings.GOOGLE_CLIENT_ID or not settings.GOOGLE_CLIENT_SECRET:
         raise HTTPException(status_code=500, detail="Google OAuth not configured")
@@ -320,7 +359,7 @@ async def google_callback(code: str, db: AsyncIOMotorDatabase = Depends(get_data
             settings.GOOGLE_CLIENT_ID
         )
 
-        user = await _find_or_create_google_user(user_repo, id_info)
+        user = await _find_or_create_google_user(user_repo, id_info, background_tasks=background_tasks)
 
         # Generate JWT access token
         access_token = create_access_token({"sub": user.id})
@@ -347,6 +386,7 @@ async def google_callback(code: str, db: AsyncIOMotorDatabase = Depends(get_data
 @router.post("/google/mobile", response_model=Token, dependencies=[Depends(auth_rate_limiter.dependency())])
 async def google_mobile_auth(
     auth_request: GoogleAuthRequest,
+    background_tasks: BackgroundTasks,
     db: AsyncIOMotorDatabase = Depends(get_database),
     x_client_platform: Optional[str] = Header(None, alias=PLATFORM_HEADER),
 ):
@@ -377,7 +417,9 @@ async def google_mobile_auth(
 
     # Only used when this creates the account; old app builds send no header → legacy "mobile".
     registration_source = resolve_platform(x_client_platform, "mobile")
-    user = await _find_or_create_google_user(user_repo, id_info, registration_source=registration_source)
+    user = await _find_or_create_google_user(
+        user_repo, id_info, registration_source=registration_source, background_tasks=background_tasks
+    )
 
     access_token = create_access_token({"sub": user.id})
     refresh_token_doc = await refresh_token_repo.create_refresh_token(
@@ -506,10 +548,11 @@ async def request_password_reset(
     try:
         # Use mobile app deep link for password reset
         reset_url = f"{settings.FRONTEND_URL}/reset-password?token={reset_token}"
-        await email_service.send_password_reset_email(
+        await asyncio.to_thread(
+            email_service.send_password_reset_email,
             to_email=user.email,
             user_name=user.full_name,
-            reset_url=reset_url
+            reset_url=reset_url,
         )
     except Exception as e:
         print(f"Failed to send password reset email: {e}")

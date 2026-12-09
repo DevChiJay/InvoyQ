@@ -1,6 +1,6 @@
 """
 Public growth stats: signups by platform and referral source, activation, invoices,
-AI extractions and Pro. Read-only, polled by an external agent that authenticates with a
+AI extractions, Pro and growth messages sent. Read-only, polled by an external agent that authenticates with a
 static token (`Authorization: Bearer $STATS_API_TOKEN`). Returns counts only: never emails, names, ids or the referral free text. Rate-limited per IP.
 """
 
@@ -69,6 +69,16 @@ class ProStats(BaseModel):
     new_in_range: int  # subscription_start_date in range
 
 
+class GrowthStats(BaseModel):
+    """Growth messages actually sent (message_log status "sent") whose row was created in range."""
+    welcomes_sent: int
+    nudge1_sent: int
+    nudge2_sent: int
+    nudge2_backfill_sent: int
+    # Signups in range whose first invoice came within 7 days of signing up (activation.activated)
+    first_invoice_within_7d: int
+
+
 class StatsOverviewOut(BaseModel):
     range: StatsRange
     totals: StatsTotals
@@ -77,6 +87,7 @@ class StatsOverviewOut(BaseModel):
     invoices: InvoiceStats
     extractions: ExtractionStats
     pro: ProStats
+    growth: GrowthStats
 
 
 def _bounds(from_: Optional[date], to: Optional[date], now: datetime) -> tuple[date, date, datetime, datetime]:
@@ -132,6 +143,21 @@ async def _activation(db: AsyncIOMotorDatabase, window: dict, now: datetime) -> 
     )
 
 
+async def _growth(db: AsyncIOMotorDatabase, window: dict, activation: Activation) -> GrowthStats:
+    pipeline = [
+        {"$match": {"status": "sent", "created_at": window}},
+        {"$group": {"_id": "$message", "n": {"$sum": 1}}},
+    ]
+    sent = {row["_id"]: row["n"] async for row in db.message_log.aggregate(pipeline)}
+    return GrowthStats(
+        welcomes_sent=sent.get("welcome", 0),
+        nudge1_sent=sent.get("nudge1", 0),
+        nudge2_sent=sent.get("nudge2", 0),
+        nudge2_backfill_sent=sent.get("nudge2_backfill", 0),
+        first_invoice_within_7d=activation.activated,
+    )
+
+
 @router.get(
     "/overview",
     response_model=StatsOverviewOut,
@@ -167,6 +193,8 @@ async def get_stats(
     extractions_in_range = await db.extractions.count_documents({"created_at": window})
     anonymous = await db.extractions.count_documents({"created_at": window, "user_id": None})
 
+    activation = await _activation(db, window, now)
+
     return StatsOverviewOut(
         range=StatsRange(from_=from_, to=to),
         totals=StatsTotals(
@@ -180,7 +208,7 @@ async def get_stats(
             by_platform=by_platform,
             by_referral=by_referral,
         ),
-        activation=await _activation(db, window, now),
+        activation=activation,
         invoices=InvoiceStats(created_in_range=await db.invoices.count_documents({"created_at": window})),
         extractions=ExtractionStats(
             in_range=extractions_in_range,
@@ -191,4 +219,5 @@ async def get_stats(
             active=await db.users.count_documents(pro_active_query),
             new_in_range=await db.users.count_documents({"subscription_start_date": window}),
         ),
+        growth=await _growth(db, window, activation),
     )

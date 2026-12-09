@@ -9,6 +9,7 @@ from app.services.storage import save_bytes
 from app.core.security import verify_password, get_password_hash
 from app.core.rate_limiter import upload_rate_limiter, password_reset_rate_limiter
 import uuid
+from datetime import datetime
 from pathlib import Path
 
 router = APIRouter()
@@ -32,6 +33,12 @@ async def update_me(
     
     # Update only the fields that were provided
     update_data = user_update.model_dump(exclude_unset=True)
+    # Opt-outs are on/off switches: null means "leave as is", and turning email off is timestamped
+    for flag in ("growth_email_opt_out", "push_opt_out"):
+        if flag in update_data and update_data[flag] is None:
+            del update_data[flag]
+    if "growth_email_opt_out" in update_data:
+        update_data["growth_email_opt_out_at"] = datetime.utcnow() if update_data["growth_email_opt_out"] else None
     
     updated_user = await user_repo.update(current_user.id, update_data)
     if not updated_user:

@@ -19,9 +19,12 @@ from app.api.v1.monthly_stats import router as monthly_stats_router
 from app.api.v1.stats_overview import router as stats_overview_router
 from app.api.v1.usage import router as usage_router
 from app.api.v1.admin import router as admin_router
+from app.api.v1.growth import router as growth_router
+from app.api.v1.payments import router as payments_router
 from app.db.mongo import connect_to_mongo, close_mongo_connection, get_database
 from app.db.indexes import create_all_indexes
 from app.core.config import settings
+from app.core.key_guard import check_paystack_keys
 from app.utils.logger import setup_logging, get_logger
 
 
@@ -35,6 +38,9 @@ async def lifespan(app: FastAPI):
     Application lifespan manager.
     Handles startup and shutdown events for both PostgreSQL and MongoDB.
     """
+    # Refuse unsafe Paystack keys before anything else starts
+    check_paystack_keys(settings.ENV, settings.PAYSTACK_SECRET_KEY, settings.PAYSTACK_PUBLIC_KEY)
+
     # Startup - Initialize logging first
     setup_logging(
         log_dir=settings.LOG_DIR,
@@ -64,7 +70,7 @@ app = FastAPI(
     lifespan=lifespan
 )
 
-if os.getenv("ENV") == "production":
+if settings.ENV == "production":
     origins = [
         "https://invoyq.com",
         "https://www.invoyq.com",
@@ -184,6 +190,8 @@ app.include_router(usage_router, prefix="/v1", tags=["usage"])
 app.include_router(monthly_stats_router, prefix="/v1/stats", tags=["stats"])
 app.include_router(stats_overview_router, prefix="/v1/stats", tags=["stats"])
 app.include_router(admin_router, prefix="/v1/admin", tags=["admin"]) 
+app.include_router(growth_router, prefix="/v1", tags=["growth"])
+app.include_router(payments_router, prefix="/v1/payments", tags=["payments"])
 
 # Serve generated files via /static for local/dev usage
 os.makedirs(settings.STORAGE_LOCAL_DIR, exist_ok=True)

@@ -39,6 +39,10 @@ export interface UserRead {
   has_password: boolean; // true if user has set a password
   referral_source?: ReferralSource | null; // null = not answered yet
   referral_source_other?: string | null;
+  /** Naive UTC ISO timestamp; null = no end date */
+  subscription_end_date?: string | null;
+  /** true = no tips by email */
+  growth_email_opt_out?: boolean;
 }
 
 export interface LoginRequest {
@@ -60,6 +64,7 @@ export interface UserUpdate extends ReferralAnswer {
   company_address?: string;
   tax_id?: string;
   website?: string;
+  growth_email_opt_out?: boolean;
 }
 
 export interface UserBusinessInfo {

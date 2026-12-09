@@ -160,6 +160,7 @@ export default function InvoiceDetailScreen() {
           html 
         });
       }
+
     } catch (error: any) {
       console.error('Print error:', error);
       Alert.alert(
