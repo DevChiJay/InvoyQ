@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { Crown } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { useUsage } from "@/lib/hooks/use-usage";
 import { BILLING_HREF } from "@/constants/plans";
@@ -63,18 +64,16 @@ export function UsageMeter({ className }: { className?: string }) {
 
   return (
     <div className={cn("space-y-3 rounded-lg border bg-card p-3", className)}>
-      <div className="flex items-center justify-between">
-        <p className="text-sm font-medium">Free plan</p>
-        <Link
-          href={BILLING_HREF}
-          className="text-xs font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 rounded-sm"
-        >
-          Upgrade
-        </Link>
-      </div>
+      <p className="text-sm font-medium">Free plan</p>
       <Row label="Invoices" counter={usage.invoices} />
       <Row label="AI extractions" counter={usage.extractions} />
       <p className="text-xs text-muted-foreground">Resets {formatResetDate(usage.resets_at)}</p>
+      <Button asChild className="w-full">
+        <Link href={BILLING_HREF}>
+          <Crown aria-hidden="true" />
+          Upgrade to Pro
+        </Link>
+      </Button>
     </div>
   );
 }

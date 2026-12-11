@@ -92,7 +92,7 @@ function NavList({
         </div>
       ))}
 
-      <div className="mt-auto space-y-3 border-t pt-4">
+      <div className="mt-auto space-y-3 border-t pt-4 lg:sticky lg:bottom-0 lg:bg-sidebar">
         {showUsage && <UsageMeter />}
         {footerLink && (
           <Link
