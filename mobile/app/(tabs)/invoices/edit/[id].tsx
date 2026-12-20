@@ -1,7 +1,17 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, ActivityIndicator, FlatList, KeyboardAvoidingView, Platform } from 'react-native';
+import {
+  View,
+  StyleSheet,
+  ScrollView,
+  TouchableOpacity,
+  ActivityIndicator,
+  FlatList,
+  KeyboardAvoidingView,
+  Platform,
+} from 'react-native';
+import { Text } from '@/components/ui/Text';
 import { Stack, router, useLocalSearchParams } from 'expo-router';
-import { Ionicons } from '@expo/vector-icons';
+import { Icon } from "@/components/ui/Icon";
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '@/hooks/useTheme';
 import { useInvoice, useUpdateInvoice } from '@/hooks/useInvoices';
@@ -225,7 +235,7 @@ export default function EditInvoiceScreen() {
           headerTintColor: colors.text,
           headerLeft: () => (
             <TouchableOpacity onPress={() => router.back()} style={styles.headerButton}>
-              <Ionicons name="close" size={24} color={colors.text} />
+              <Icon name="close" size={24} color={colors.text} />
             </TouchableOpacity>
           ),
         }}
@@ -239,7 +249,7 @@ export default function EditInvoiceScreen() {
       >
         {invoice.status !== 'draft' && (
           <View style={[styles.warningBox, { backgroundColor: colors.warning + '20', borderColor: colors.warning }]}>
-            <Ionicons name="warning-outline" size={20} color={colors.warningText} />
+            <Icon name="warning-outline" size={20} color={colors.warningText} />
             <Text style={[styles.warningText, { color: colors.warningText }]}>
               This invoice is {invoice.status}. Editing may affect the invoice history.
             </Text>
@@ -308,7 +318,7 @@ export default function EditInvoiceScreen() {
         <View style={styles.sectionHeader}>
           <Text style={[styles.sectionTitle, { color: colors.text }]}>Line Items</Text>
           <TouchableOpacity onPress={addManualItem}>
-            <Ionicons name="add-circle" size={28} color={colors.primaryText} />
+            <Icon name="add-circle" size={28} color={colors.primaryText} />
           </TouchableOpacity>
         </View>
 
@@ -317,7 +327,7 @@ export default function EditInvoiceScreen() {
             <View style={styles.lineItemHeader}>
               <Text style={[styles.lineItemTitle, { color: colors.text }]}>Item {index + 1}</Text>
               <TouchableOpacity onPress={() => removeLineItem(item.id)}>
-                <Ionicons name="trash-outline" size={20} color={colors.errorText} />
+                <Icon name="trash-outline" size={20} color={colors.errorText} />
               </TouchableOpacity>
             </View>
 

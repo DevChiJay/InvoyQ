@@ -1,10 +1,10 @@
 import { View, StyleSheet } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { Icon, type IconName } from "@/components/ui/Icon";
 import { useTheme } from '@/hooks/useTheme';
 import { BorderRadius } from '@/constants/colors';
 
 interface IconBadgeProps {
-  icon: keyof typeof Ionicons.glyphMap;
+  icon: IconName;
   backgroundColor?: string;
   iconColor?: string;
   size?: number;
@@ -31,7 +31,7 @@ export function IconBadge({
         },
       ]}
     >
-      <Ionicons name={icon} size={size * 0.5} color={color} />
+      <Icon name={icon} size={size * 0.5} color={color} />
     </View>
   );
 }

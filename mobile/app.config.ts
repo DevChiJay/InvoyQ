@@ -29,9 +29,9 @@ const googleIosUrlScheme = iosGoogleClientId
 const config: ExpoConfig = {
   name: "Invoyq",
   slug: "invoyq",
-  version: "1.3.0",
-  // 1.3.0 adds a native module (expo-store-review), so OTA updates must only
-  // reach binaries of the same app version.
+  version: "1.4.0",
+  // 1.4.0 embeds Plus Jakarta Sans (expo-font config plugin): a native change, so OTA updates
+  // must only reach binaries of the same app version. (1.3.0 added expo-store-review.)
   runtimeVersion: { policy: "appVersion" },
   // Native only: without this, `eas update` (--platform=all) also exports web and fails,
   // because react-native-web isn't installed.
@@ -89,6 +89,16 @@ const config: ExpoConfig = {
     ],
     "@react-native-community/datetimepicker",
     "expo-web-browser",
+    // v1.4 type: Plus Jakarta Sans, built into the binary (no flash of the system font).
+    // Family names are the file names (PlusJakartaSans_600SemiBold, ...); see constants/theme.ts.
+    [
+      "expo-font",
+      {
+        fonts: ["400Regular", "500Medium", "600SemiBold", "700Bold", "800ExtraBold"].map(
+          (w) => `./node_modules/@expo-google-fonts/plus-jakarta-sans/${w}/PlusJakartaSans_${w}.ttf`,
+        ),
+      },
+    ],
     // Xcode 27 fails the build on pods that still target iOS < 15; see the plugin.
     "./plugins/withPodsDeploymentTarget",
     // Play hides the app from devices without a portrait screen or wifi unless both are optional.

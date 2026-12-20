@@ -1,14 +1,14 @@
 import React from "react";
 import {
   View,
-  Text,
   StyleSheet,
   ScrollView,
   TouchableOpacity,
   ActivityIndicator,
 } from "react-native";
+import { Text } from "@/components/ui/Text";
 import { Stack, router, useLocalSearchParams } from "expo-router";
-import { Ionicons } from "@expo/vector-icons";
+import { Icon } from "@/components/ui/Icon";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTheme } from "@/hooks/useTheme";
 import { useClient, useDeleteClient } from "@/hooks/useClients";
@@ -102,7 +102,7 @@ export default function ClientDetailScreen() {
                 accessibilityLabel="Edit client"
                 style={styles.headerButton}
               >
-                <Ionicons name="pencil" size={22} color={colors.primaryText} />
+                <Icon name="pencil" size={22} color={colors.primaryText} />
               </TouchableOpacity>
               <TouchableOpacity
                 onPress={handleDelete}
@@ -110,7 +110,7 @@ export default function ClientDetailScreen() {
                 accessibilityLabel="Delete client"
                 style={styles.headerButton}
               >
-                <Ionicons name="trash-outline" size={22} color={colors.errorText} />
+                <Icon name="trash-outline" size={22} color={colors.errorText} />
               </TouchableOpacity>
             </View>
           ),
@@ -141,7 +141,7 @@ export default function ClientDetailScreen() {
 
             {client.email && (
               <View style={styles.infoRow}>
-                <Ionicons
+                <Icon
                   name="mail-outline"
                   size={20}
                   color={colors.textSecondary}
@@ -154,7 +154,7 @@ export default function ClientDetailScreen() {
 
             {client.phone && (
               <View style={styles.infoRow}>
-                <Ionicons
+                <Icon
                   name="call-outline"
                   size={20}
                   color={colors.textSecondary}
@@ -174,7 +174,7 @@ export default function ClientDetailScreen() {
               Address
             </Text>
             <View style={styles.infoRow}>
-              <Ionicons
+              <Icon
                 name="location-outline"
                 size={20}
                 color={colors.textSecondary}

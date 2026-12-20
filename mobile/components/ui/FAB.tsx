@@ -1,6 +1,10 @@
 import React from 'react';
-import { Text, StyleSheet, TouchableOpacity } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import {
+  StyleSheet,
+  TouchableOpacity,
+} from 'react-native';
+import { Text } from '@/components/ui/Text';
+import { Icon, type IconName } from "@/components/ui/Icon";
 import { useTheme } from '@/hooks/useTheme';
 import { useTabBarInset } from '@/hooks/useTabBarInset';
 import { Spacing } from '@/constants/colors';
@@ -9,7 +13,7 @@ import { Typography } from '@/constants/typography';
 export type FABVariant = 'primary' | 'secondary' | 'success' | 'error';
 
 interface FABProps {
-  icon?: keyof typeof Ionicons.glyphMap;
+  icon?: IconName;
   onPress: () => void;
   variant?: FABVariant;
   label?: string;
@@ -68,7 +72,7 @@ export function FAB({
       onPress={onPress}
       activeOpacity={0.8}
     >
-      <Ionicons name={icon} size={sizeStyles.iconSize} color={colors.onPrimary} />
+      <Icon name={icon} size={sizeStyles.iconSize} color={colors.onPrimary} />
       {label && (
         <Text style={[styles.label, { color: colors.onPrimary }]}>{label}</Text>
       )}

@@ -1,4 +1,8 @@
-import { View, Text, StyleSheet } from "react-native";
+import {
+  View,
+  StyleSheet,
+} from "react-native";
+import { Text } from "@/components/ui/Text";
 import { FilterChip } from "@/components/ui/FilterChip";
 import { Input } from "@/components/ui/Input";
 import { useTheme } from "@/hooks/useTheme";

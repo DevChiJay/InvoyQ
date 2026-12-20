@@ -1,7 +1,6 @@
 import React, { useState, useMemo, useEffect } from "react";
 import {
   View,
-  Text,
   StyleSheet,
   ScrollView,
   TouchableOpacity,
@@ -11,8 +10,9 @@ import {
   KeyboardAvoidingView,
   Platform,
 } from "react-native";
+import { Text } from "@/components/ui/Text";
 import { router } from "expo-router";
-import { Ionicons } from "@expo/vector-icons";
+import { Icon } from "@/components/ui/Icon";
 import { z } from "zod";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import AsyncStorage from "@react-native-async-storage/async-storage";
@@ -759,7 +759,7 @@ export default function CreateInvoiceScreen() {
             style={styles.section}
             accessibilityLabel="Extract invoice details with AI from text or a screenshot"
             icon={
-              <Ionicons name="sparkles" size={18} color={colors.primaryText} />
+              <Icon name="sparkles" size={18} color={colors.primaryText} />
             }
           />
 
@@ -775,7 +775,7 @@ export default function CreateInvoiceScreen() {
                   accessibilityLabel="Dismiss AI summary"
                   onPress={() => setAiInfo(null)}
                 >
-                  <Ionicons name="close" size={20} color={colors.textTertiary} />
+                  <Icon name="close" size={20} color={colors.textTertiary} />
                 </TouchableOpacity>
               </View>
               <Text style={[styles.aiText, { color: colors.textSecondary }]}>
@@ -949,7 +949,7 @@ export default function CreateInvoiceScreen() {
                 variant="outline"
                 style={styles.addButton}
                 icon={
-                  <Ionicons
+                  <Icon
                     name="cube-outline"
                     size={18}
                     color={colors.primaryText}
@@ -963,7 +963,7 @@ export default function CreateInvoiceScreen() {
                   variant="outline"
                   style={styles.addButton}
                   icon={
-                    <Ionicons
+                    <Icon
                       name="folder-outline"
                       size={18}
                       color={colors.primaryText}
@@ -977,7 +977,7 @@ export default function CreateInvoiceScreen() {
                 variant="outline"
                 style={styles.addButton}
                 icon={
-                  <Ionicons
+                  <Icon
                     name="add-outline"
                     size={18}
                     color={colors.primaryText}
@@ -988,7 +988,7 @@ export default function CreateInvoiceScreen() {
 
             {lineItems.length === 0 ? (
               <View style={styles.emptyItems}>
-                <Ionicons
+                <Icon
                   name="receipt-outline"
                   size={48}
                   color={colors.textSecondary}
@@ -1016,7 +1016,7 @@ export default function CreateInvoiceScreen() {
                   >
                     <View style={styles.lineItemHeader}>
                       <View style={styles.itemBadge}>
-                        <Ionicons
+                        <Icon
                           name={isProductItem(item) ? "cube" : "document-text"}
                           size={14}
                           color={colors.primaryText}
@@ -1033,7 +1033,7 @@ export default function CreateInvoiceScreen() {
                         accessibilityRole="button"
                         accessibilityLabel={`Remove ${isProductItem(item) ? item.name : item.description}`}
                       >
-                        <Ionicons
+                        <Icon
                           name="trash-outline"
                           size={20}
                           color={colors.errorText}
@@ -1242,7 +1242,7 @@ export default function CreateInvoiceScreen() {
                   setProductSearchQuery(""); // Reset search
                 }}
               >
-                <Ionicons name="close" size={24} color={colors.text} />
+                <Icon name="close" size={24} color={colors.text} />
               </TouchableOpacity>
             </View>
 
@@ -1294,7 +1294,7 @@ export default function CreateInvoiceScreen() {
                           gap: 8,
                         }}
                       >
-                        <Ionicons
+                        <Icon
                           name="add-circle"
                           size={20}
                           color={colors.primaryText}
@@ -1340,7 +1340,7 @@ export default function CreateInvoiceScreen() {
                           </Text>
                         )}
                       </View>
-                      <Ionicons
+                      <Icon
                         name="add-circle-outline"
                         size={24}
                         color={colors.primaryText}
@@ -1378,7 +1378,7 @@ export default function CreateInvoiceScreen() {
                 accessibilityLabel="Close"
                 onPress={() => setShowCreateProductModal(false)}
               >
-                <Ionicons name="close" size={24} color={colors.text} />
+                <Icon name="close" size={24} color={colors.text} />
               </TouchableOpacity>
             </View>
 
@@ -1527,7 +1527,7 @@ export default function CreateInvoiceScreen() {
                 accessibilityRole="button"
                 accessibilityLabel="Close"
               >
-                <Ionicons name="close" size={24} color={colors.text} />
+                <Icon name="close" size={24} color={colors.text} />
               </TouchableOpacity>
             </View>
 
@@ -1636,7 +1636,7 @@ export default function CreateInvoiceScreen() {
                 accessibilityRole="button"
                 accessibilityLabel="Close"
               >
-                <Ionicons name="close" size={24} color={colors.text} />
+                <Icon name="close" size={24} color={colors.text} />
               </TouchableOpacity>
             </View>
 
@@ -1657,7 +1657,7 @@ export default function CreateInvoiceScreen() {
                       onPress={() => handleAddCategory(category)}
                     >
                       <View style={styles.categoryRow}>
-                        <Ionicons
+                        <Icon
                           name="folder"
                           size={24}
                           color={colors.primaryText}
@@ -1681,7 +1681,7 @@ export default function CreateInvoiceScreen() {
                             {productCount === 1 ? "product" : "products"}
                           </Text>
                         </View>
-                        <Ionicons
+                        <Icon
                           name="add-circle-outline"
                           size={24}
                           color={colors.primaryText}
@@ -1732,7 +1732,7 @@ export default function CreateInvoiceScreen() {
                 accessibilityRole="button"
                 accessibilityLabel="Close"
               >
-                <Ionicons name="close" size={24} color={colors.text} />
+                <Icon name="close" size={24} color={colors.text} />
               </TouchableOpacity>
             </View>
 

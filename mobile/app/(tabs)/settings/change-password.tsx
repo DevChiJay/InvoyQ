@@ -1,4 +1,12 @@
-import { View, Text, StyleSheet, ScrollView, KeyboardAvoidingView, Platform, Alert } from "react-native";
+import {
+  View,
+  StyleSheet,
+  ScrollView,
+  KeyboardAvoidingView,
+  Platform,
+  Alert,
+} from "react-native";
+import { Text } from "@/components/ui/Text";
 import { useState } from "react";
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Stack, router } from "expo-router";

@@ -1,5 +1,9 @@
-import { View, Text, StyleSheet } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import {
+  View,
+  StyleSheet,
+} from 'react-native';
+import { Text } from '@/components/ui/Text';
+import { Icon } from "@/components/ui/Icon";
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNetworkStatus } from '@/utils/offline';
 import { useTheme } from '@/hooks/useTheme';
@@ -25,7 +29,7 @@ export function OfflineBanner() {
         },
       ]}
     >
-      <Ionicons name="cloud-offline-outline" size={18} color={colors.warningText} />
+      <Icon name="cloud-offline-outline" size={18} color={colors.warningText} />
       <Text style={[styles.text, { color: colors.warningText }]}>
         You're offline. Changes will sync when you reconnect.
       </Text>

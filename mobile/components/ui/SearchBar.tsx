@@ -1,6 +1,11 @@
 import React from 'react';
-import { View, TextInput, TouchableOpacity, StyleSheet } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import {
+  View,
+  TouchableOpacity,
+  StyleSheet,
+} from 'react-native';
+import { TextInput } from '@/components/ui/Text';
+import { Icon } from "@/components/ui/Icon";
 import { useTheme } from '@/hooks/useTheme';
 import { BorderRadius, HIT_SLOP } from '@/constants/colors';
 
@@ -34,7 +39,7 @@ export function SearchBar({
         },
       ]}
     >
-      <Ionicons
+      <Icon
         name="search-outline"
         size={20}
         color={colors.textSecondary}
@@ -61,7 +66,7 @@ export function SearchBar({
           accessibilityRole="button"
           accessibilityLabel="Clear search"
         >
-          <Ionicons name="close-circle" size={20} color={colors.textSecondary} />
+          <Icon name="close-circle" size={20} color={colors.textSecondary} />
         </TouchableOpacity>
       )}
     </View>

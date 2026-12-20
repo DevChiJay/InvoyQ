@@ -1,7 +1,6 @@
 import React, { useState, useMemo } from "react";
 import {
   View,
-  Text,
   TouchableOpacity,
   Modal,
   FlatList,
@@ -11,7 +10,8 @@ import {
   KeyboardAvoidingView,
   Platform,
 } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import { Text } from "@/components/ui/Text";
+import { Icon, type IconName } from "@/components/ui/Icon";
 import { useTheme } from "@/hooks/useTheme";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useDebounce } from "@/hooks/useDebounce";
@@ -21,7 +21,7 @@ import { HIT_SLOP } from "@/constants/colors";
 export interface SelectOption {
   label: string;
   value: string;
-  icon?: keyof typeof Ionicons.glyphMap;
+  icon?: IconName;
 }
 
 interface SelectProps {
@@ -97,7 +97,7 @@ export function Select({
       >
         <View style={styles.selectContent}>
           {selectedOption?.icon && (
-            <Ionicons
+            <Icon
               name={selectedOption.icon}
               size={20}
               color={colors.text}
@@ -115,7 +115,7 @@ export function Select({
             {selectedOption?.label || placeholder || "Select an option"}
           </Text>
         </View>
-        <Ionicons name="chevron-down" size={20} color={colors.textSecondary} />
+        <Icon name="chevron-down" size={20} color={colors.textSecondary} />
       </TouchableOpacity>
 
       <Modal
@@ -146,7 +146,7 @@ export function Select({
                 accessibilityRole="button"
                 accessibilityLabel="Close"
               >
-                <Ionicons name="close" size={24} color={colors.text} />
+                <Icon name="close" size={24} color={colors.text} />
               </TouchableOpacity>
             </View>
 
@@ -191,7 +191,7 @@ export function Select({
                   }}
                 >
                   {option.icon && (
-                    <Ionicons
+                    <Icon
                       name={option.icon}
                       size={20}
                       color={
@@ -213,7 +213,7 @@ export function Select({
                     {option.label}
                   </Text>
                   {option.value === value && (
-                    <Ionicons
+                    <Icon
                       name="checkmark"
                       size={20}
                       color={colors.primaryText}

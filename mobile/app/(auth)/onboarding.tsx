@@ -1,15 +1,15 @@
 import { useState, useRef } from 'react';
 import {
   View,
-  Text,
   StyleSheet,
   Dimensions,
   TouchableOpacity,
   FlatList,
   ViewToken,
 } from 'react-native';
+import { Text } from '@/components/ui/Text';
 import { router } from 'expo-router';
-import { Ionicons } from '@expo/vector-icons';
+import { Icon, type IconName } from "@/components/ui/Icon";
 import { useTheme } from '@/hooks/useTheme';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { HIT_SLOP } from '@/constants/colors';
@@ -25,7 +25,7 @@ interface OnboardingSlide {
   id: string;
   title: string;
   description: string;
-  icon: keyof typeof Ionicons.glyphMap;
+  icon: IconName;
   color: string;
 }
 
@@ -89,7 +89,7 @@ export default function OnboardingScreen() {
   const renderSlide = ({ item }: { item: OnboardingSlide }) => (
     <View style={[styles.slide, { width }]}>
       <View style={[styles.iconContainer, { backgroundColor: item.color + '20' }]}>
-        <Ionicons name={item.icon} size={80} color={item.color} accessibilityElementsHidden importantForAccessibility="no" />
+        <Icon name={item.icon} size={80} color={item.color} accessibilityElementsHidden importantForAccessibility="no" />
       </View>
 
       <Text style={[styles.title, { color: colors.text }]}>{item.title}</Text>

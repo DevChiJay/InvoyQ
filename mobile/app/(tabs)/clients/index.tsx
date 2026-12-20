@@ -1,12 +1,12 @@
 import {
   View,
-  Text,
   FlatList,
   TouchableOpacity,
   ActivityIndicator,
   StyleSheet,
   RefreshControl,
 } from "react-native";
+import { Text } from "@/components/ui/Text";
 import { Stack, router } from "expo-router";
 import { useInfiniteClients } from "@/hooks/useClients";
 import { useTheme } from "@/hooks/useTheme";
@@ -23,7 +23,7 @@ import {
 import { useTabBarInset } from "@/hooks/useTabBarInset";
 import { Spacing, BorderRadius } from "@/constants/colors";
 import { Typography } from "@/constants/typography";
-import { Ionicons } from "@expo/vector-icons";
+import { Icon } from "@/components/ui/Icon";
 import { useState, useEffect, useCallback } from "react";
 
 export default function ClientsScreen() {
@@ -174,7 +174,7 @@ export default function ClientsScreen() {
                   </Text>
                   {item.email && (
                     <View style={styles.infoRow}>
-                      <Ionicons
+                      <Icon
                         name="mail-outline"
                         size={14}
                         color={colors.textSecondary}
@@ -192,7 +192,7 @@ export default function ClientsScreen() {
                   )}
                   {item.phone && (
                     <View style={styles.infoRow}>
-                      <Ionicons
+                      <Icon
                         name="call-outline"
                         size={14}
                         color={colors.textSecondary}
@@ -208,7 +208,7 @@ export default function ClientsScreen() {
                     </View>
                   )}
                 </View>
-                <Ionicons
+                <Icon
                   name="chevron-forward"
                   size={20}
                   color={colors.textSecondary}

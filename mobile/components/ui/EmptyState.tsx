@@ -1,11 +1,15 @@
 import React from 'react';
-import { View, Text, StyleSheet } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import {
+  View,
+  StyleSheet,
+} from 'react-native';
+import { Text } from '@/components/ui/Text';
+import { Icon, type IconName } from "@/components/ui/Icon";
 import { useTheme } from '@/hooks/useTheme';
 import { Button } from './Button';
 
 interface EmptyStateProps {
-  icon: keyof typeof Ionicons.glyphMap;
+  icon: IconName;
   title?: string;
   /** Supporting text. `description` is accepted as an alias. */
   message?: string;
@@ -27,7 +31,7 @@ export function EmptyState({
   return (
     <View style={styles.container}>
       <View style={[styles.iconContainer, { backgroundColor: colors.primarySoft }]}>
-        <Ionicons name={icon} size={48} color={colors.primaryText} />
+        <Icon name={icon} size={48} color={colors.primaryText} />
       </View>
       {title && (
         <Text

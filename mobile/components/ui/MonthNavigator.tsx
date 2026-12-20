@@ -1,6 +1,11 @@
 import React from "react";
-import { View, Text, TouchableOpacity, StyleSheet } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import {
+  View,
+  TouchableOpacity,
+  StyleSheet,
+} from "react-native";
+import { Text } from "@/components/ui/Text";
+import { Icon } from "@/components/ui/Icon";
 import { useTheme } from "@/hooks/useTheme";
 import { Typography } from "@/constants/typography";
 import { Spacing, HIT_SLOP, MIN_TOUCH_TARGET } from "@/constants/colors";
@@ -70,7 +75,7 @@ export function MonthNavigator({
         accessibilityRole="button"
         accessibilityLabel="Previous month"
       >
-        <Ionicons name="chevron-back" size={24} color={colors.text} />
+        <Icon name="chevron-back" size={24} color={colors.text} />
       </TouchableOpacity>
 
       <View style={styles.centerContent}>
@@ -104,7 +109,7 @@ export function MonthNavigator({
         accessibilityRole="button"
         accessibilityLabel="Next month"
       >
-        <Ionicons name="chevron-forward" size={24} color={colors.text} />
+        <Icon name="chevron-forward" size={24} color={colors.text} />
       </TouchableOpacity>
     </View>
   );

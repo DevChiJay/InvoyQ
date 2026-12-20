@@ -1,0 +1,163 @@
+/* InvoyQ design tokens — CSS custom properties. Generated; same names as tokens.json, tailwind.config.js and theme.ts. */
+/* Light is the default. Opt into dark with <html data-theme="dark">. */
+
+:root, [data-theme="light"] {
+  --accent-50: #eef2ff;
+  --accent-100: #e0e7ff;
+  --accent-200: #c7d2fe;
+  --accent-300: #a5b4fc;
+  --accent-400: #818cf8;
+  --accent-500: #6366f1;
+  --accent-600: #4f46e5;
+  --accent-700: #4338ca;
+  --accent-800: #3730a3;
+  --accent-900: #312e81;
+  --neutral-0: #ffffff;
+  --neutral-50: #f8f9fb;
+  --neutral-100: #f1f3f6;
+  --neutral-200: #e3e6eb;
+  --neutral-300: #cdd2d9;
+  --neutral-400: #868e9b;
+  --neutral-500: #667080;
+  --neutral-600: #4a5361;
+  --neutral-700: #353d4a;
+  --neutral-800: #1f2633;
+  --neutral-900: #111722;
+  --neutral-950: #0b0e14;
+  --canvas: var(--neutral-50);
+  --surface: var(--neutral-0);
+  --surface-sunken: var(--neutral-100);
+  --line: var(--neutral-200);
+  --line-strong: var(--neutral-400);
+  --fg: var(--neutral-900);
+  --fg-muted: var(--neutral-600);
+  --fg-subtle: var(--neutral-500);
+  --fg-disabled: var(--neutral-400);
+  --brand: var(--accent-500);
+  --accent: var(--accent-600);
+  --accent-pressed: var(--accent-700);
+  --accent-soft: var(--accent-50);
+  --accent-fg: var(--accent-700);
+  --on-accent: var(--neutral-0);
+  --focus-ring: var(--accent-600);
+  --ai-soft: var(--accent-50);
+  --ai-line: var(--accent-200);
+  --ai-mark: var(--accent-600);
+  --success: #059669;
+  --success-fg: #047857;
+  --success-soft: #ecfdf5;
+  --success-line: #a7f3d0;
+  --warning: #d97706;
+  --warning-fg: #b45309;
+  --warning-soft: #fffbeb;
+  --warning-line: #f2c14e;
+  --danger: #dc2626;
+  --danger-pressed: #b91c1c;
+  --on-danger: var(--neutral-0);
+  --danger-fg: #b91c1c;
+  --danger-soft: #fef2f2;
+  --danger-line: #f5b5b5;
+  --info: #0284c7;
+  --info-fg: #0369a1;
+  --info-soft: #f0f9ff;
+  --info-line: #b5e0f7;
+  --overlay: rgba(17, 23, 34, 0.48);
+  --shadow-1: 0 1px 2px rgba(17, 23, 34, 0.06), 0 1px 3px rgba(17, 23, 34, 0.04);
+  --shadow-2: 0 4px 12px rgba(17, 23, 34, 0.08), 0 1px 3px rgba(17, 23, 34, 0.05);
+  --shadow-3: 0 12px 32px rgba(17, 23, 34, 0.16), 0 2px 6px rgba(17, 23, 34, 0.06);
+  color-scheme: light;
+}
+
+[data-theme="dark"] {
+  --canvas: #0e1117;
+  --surface: #171b23;
+  --surface-sunken: #1f242d;
+  --line: #2b313c;
+  --line-strong: #6e7684;
+  --fg: #f2f4f7;
+  --fg-muted: #b5bcc7;
+  --fg-subtle: #959daa;
+  --fg-disabled: #5e6673;
+  --brand: var(--accent-400);
+  --accent: var(--accent-400);
+  --accent-pressed: var(--accent-300);
+  --accent-soft: #201e47;
+  --accent-fg: var(--accent-300);
+  --on-accent: var(--neutral-950);
+  --focus-ring: var(--accent-300);
+  --ai-soft: #201e47;
+  --ai-line: #3d3b80;
+  --ai-mark: var(--accent-300);
+  --success: #34d399;
+  --success-fg: #6ee7b7;
+  --success-soft: #0b2a20;
+  --success-line: #17573f;
+  --warning: #fbbf24;
+  --warning-fg: #fcd34d;
+  --warning-soft: #2b2109;
+  --warning-line: #6a4e12;
+  --danger: #f87171;
+  --danger-pressed: #fca5a5;
+  --on-danger: var(--neutral-950);
+  --danger-fg: #fca5a5;
+  --danger-soft: #2d1316;
+  --danger-line: #6e2429;
+  --info: #38bdf8;
+  --info-fg: #7dd3fc;
+  --info-soft: #0a2331;
+  --info-line: #174c68;
+  --overlay: rgba(0, 0, 0, 0.64);
+  --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --shadow-2: 0 4px 12px rgba(0, 0, 0, 0.5);
+  --shadow-3: 0 12px 32px rgba(0, 0, 0, 0.6);
+  color-scheme: dark;
+}
+
+:root {
+  --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-money: "Plus Jakarta Sans Figures", "Plus Jakarta Sans", system-ui, sans-serif;
+  --space-0: 0px;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+  --space-12: 48px;
+  --space-16: 64px;
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --radius-xl: 20px;
+  --radius-full: 999px;
+  --tap-min: 48px;
+  --control-sm: 40px;
+  --control-md: 48px;
+  --control-lg: 56px;
+  --tabbar-h: 64px;
+  --sidebar-w: 248px;
+  --icon-xs: 14px;
+  --icon-sm: 16px;
+  --icon-md: 20px;
+  --icon-lg: 24px;
+  --icon-xl: 32px;
+}
+
+.text-display { font-family: var(--font-sans); font-size: 32px; line-height: 40px; font-weight: 800; letter-spacing: -0.02em; }
+.text-h1 { font-family: var(--font-sans); font-size: 24px; line-height: 32px; font-weight: 700; letter-spacing: -0.01em; }
+.text-h2 { font-family: var(--font-sans); font-size: 20px; line-height: 28px; font-weight: 700; letter-spacing: -0.01em; }
+.text-h3 { font-family: var(--font-sans); font-size: 17px; line-height: 24px; font-weight: 600; letter-spacing: 0; }
+.text-body { font-family: var(--font-sans); font-size: 16px; line-height: 24px; font-weight: 400; letter-spacing: 0; }
+.text-body-strong { font-family: var(--font-sans); font-size: 16px; line-height: 24px; font-weight: 600; letter-spacing: 0; }
+.text-label { font-family: var(--font-sans); font-size: 15px; line-height: 20px; font-weight: 600; letter-spacing: 0; }
+.text-small { font-family: var(--font-sans); font-size: 14px; line-height: 20px; font-weight: 400; letter-spacing: 0; }
+.text-caption { font-family: var(--font-sans); font-size: 13px; line-height: 18px; font-weight: 500; letter-spacing: 0.01em; }
+.money-display { font-family: var(--font-money); font-size: 32px; line-height: 40px; font-weight: 800; letter-spacing: -0.02em; font-variant-numeric: tabular-nums lining-nums; }
+.money-lg { font-family: var(--font-money); font-size: 20px; line-height: 28px; font-weight: 700; letter-spacing: -0.01em; font-variant-numeric: tabular-nums lining-nums; }
+.money { font-family: var(--font-money); font-size: 16px; line-height: 24px; font-weight: 600; letter-spacing: 0; font-variant-numeric: tabular-nums lining-nums; }
+.money-sm { font-family: var(--font-money); font-size: 14px; line-height: 20px; font-weight: 500; letter-spacing: 0; font-variant-numeric: tabular-nums lining-nums; }
+
+/* Money always uses tabular figures so columns of amounts line up. */
+.tnum { font-variant-numeric: tabular-nums lining-nums; }

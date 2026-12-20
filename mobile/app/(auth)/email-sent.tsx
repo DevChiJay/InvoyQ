@@ -1,11 +1,15 @@
-import { View, Text, StyleSheet } from 'react-native';
+import {
+  View,
+  StyleSheet,
+} from 'react-native';
+import { Text } from '@/components/ui/Text';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useTheme } from '@/hooks/useTheme';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { Spacing, BorderRadius } from '@/constants/colors';
 import { Typography } from '@/constants/typography';
-import { Ionicons } from '@expo/vector-icons';
+import { Icon } from "@/components/ui/Icon";
 import { Logo } from '@/components/ui/Logo';
 
 export default function EmailSentScreen() {
@@ -21,7 +25,7 @@ export default function EmailSentScreen() {
 
         <Card variant="elevated" style={styles.card}>
           <View style={[styles.iconContainer, { backgroundColor: colors.success + '20' }]}>
-            <Ionicons name="mail-outline" size={64} color={colors.successText} />
+            <Icon name="mail-outline" size={64} color={colors.successText} />
           </View>
 
           <Text style={[styles.title, { color: colors.text }]}>
@@ -37,7 +41,7 @@ export default function EmailSentScreen() {
           </Text>
 
           <View style={styles.infoBox}>
-            <Ionicons name="information-circle-outline" size={20} color={colors.primaryText} />
+            <Icon name="information-circle-outline" size={20} color={colors.primaryText} />
             <Text style={[styles.infoText, { color: colors.textSecondary }]}>
               Don't forget to check your spam folder if you don't see the email.
             </Text>

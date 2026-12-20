@@ -1,10 +1,11 @@
 import { Tabs, useSegments } from "expo-router";
-import { Ionicons } from "@expo/vector-icons";
+import { Icon } from "@/components/ui/Icon";
 import { useTheme } from "@/hooks/useTheme";
 import { HamburgerMenu } from "@/components/ui/HamburgerMenu";
 import { Platform } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { TAB_BAR_HEIGHT, TAB_BAR_MARGIN } from "@/constants/colors";
+import { fontFamilies } from "@/constants/theme";
 
 export default function TabLayout() {
   const { colors, isDark } = useTheme();
@@ -54,7 +55,8 @@ export default function TabLayout() {
         tabBarHideOnKeyboard: true,
         // Fixed-size labels: the bar's height is fixed, so scaled text would clip.
         tabBarAllowFontScaling: false,
-        tabBarLabelStyle: { fontSize: 12, fontWeight: "600" },
+        tabBarLabelStyle: { fontSize: 12, fontFamily: fontFamilies["600"] },
+        headerTitleStyle: { fontFamily: fontFamilies["700"] },
         headerShown: false,
         // The dashboard's JS header has a fixed height; scaled titles clip.
         headerTitleAllowFontScaling: false,
@@ -68,7 +70,7 @@ export default function TabLayout() {
         options={{
           title: "Dashboard",
           tabBarIcon: ({ color, size }) => (
-            <Ionicons name="home" size={size} color={color} />
+            <Icon name="home" size={size} color={color} />
           ),
           headerShown: true,
           headerTransparent: true,
@@ -87,7 +89,7 @@ export default function TabLayout() {
         options={{
           title: "Invoices",
           tabBarIcon: ({ color, size }) => (
-            <Ionicons name="document-text" size={size} color={color} />
+            <Icon name="document-text" size={size} color={color} />
           ),
         }}
       />
@@ -96,7 +98,7 @@ export default function TabLayout() {
         options={{
           title: "Products",
           tabBarIcon: ({ color, size }) => (
-            <Ionicons name="pricetag" size={size} color={color} />
+            <Icon name="pricetag" size={size} color={color} />
           ),
         }}
       />
@@ -105,7 +107,7 @@ export default function TabLayout() {
         options={{
           title: "Settings",
           tabBarIcon: ({ color, size }) => (
-            <Ionicons name="settings" size={size} color={color} />
+            <Icon name="settings" size={size} color={color} />
           ),
         }}
       />

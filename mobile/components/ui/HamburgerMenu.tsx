@@ -1,9 +1,17 @@
-import { View, Text, StyleSheet, TouchableOpacity, Modal, Image, Animated } from 'react-native';
+import {
+  View,
+  StyleSheet,
+  TouchableOpacity,
+  Modal,
+  Image,
+  Animated,
+} from 'react-native';
+import { Text } from '@/components/ui/Text';
 import { useState, useEffect, useRef } from 'react';
 import { router } from 'expo-router';
 import { useAuth } from '@/hooks/useAuth';
 import { useTheme } from '@/hooks/useTheme';
-import { Ionicons } from '@expo/vector-icons';
+import { Icon, type IconName } from "@/components/ui/Icon";
 import { Spacing, BorderRadius, MIN_TOUCH_TARGET } from '@/constants/colors';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Typography } from '@/constants/typography';
@@ -50,7 +58,7 @@ export function HamburgerMenu() {
         accessibilityRole="button"
         accessibilityLabel="Open menu"
       >
-        <Ionicons name="menu" size={24} color={colors.text} />
+        <Icon name="menu" size={24} color={colors.text} />
       </TouchableOpacity>
 
       <Modal
@@ -112,7 +120,7 @@ export function HamburgerMenu() {
                 accessibilityRole="button"
                 accessibilityLabel="Settings"
               >
-                <Ionicons name="settings-outline" size={20} color={colors.text} />
+                <Icon name="settings-outline" size={20} color={colors.text} />
               </TouchableOpacity>
             </View>
 
@@ -145,7 +153,7 @@ export function HamburgerMenu() {
                 accessibilityRole="button"
                 accessibilityLabel="Log out"
               >
-                <Ionicons name="log-out-outline" size={20} color={colors.errorText} />
+                <Icon name="log-out-outline" size={20} color={colors.errorText} />
                 <Text style={[styles.logoutText, { color: colors.errorText }]}>Logout</Text>
               </TouchableOpacity>
             </View>
@@ -157,7 +165,7 @@ export function HamburgerMenu() {
 }
 
 interface MenuItemProps {
-  icon: keyof typeof Ionicons.glyphMap;
+  icon: IconName;
   label: string;
   onPress: () => void;
   colors: ReturnType<typeof useTheme>['colors'];
@@ -173,10 +181,10 @@ function MenuItem({ icon, label, onPress, colors }: MenuItemProps) {
       accessibilityLabel={label}
     >
       <View style={[styles.iconContainer, { backgroundColor: colors.primarySoft }]}>
-        <Ionicons name={icon} size={20} color={colors.primaryText} />
+        <Icon name={icon} size={20} color={colors.primaryText} />
       </View>
       <Text style={[styles.menuItemText, { color: colors.text }]}>{label}</Text>
-      <Ionicons name="chevron-forward" size={20} color={colors.textTertiary} />
+      <Icon name="chevron-forward" size={20} color={colors.textTertiary} />
     </TouchableOpacity>
   );
 }

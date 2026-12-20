@@ -1,6 +1,5 @@
 import {
   View,
-  Text,
   FlatList,
   ScrollView,
   TouchableOpacity,
@@ -8,6 +7,7 @@ import {
   RefreshControl,
   ActivityIndicator,
 } from "react-native";
+import { Text } from "@/components/ui/Text";
 import { Stack, router } from "expo-router";
 import { useProducts } from "@/hooks/useProducts";
 import { useTheme } from "@/hooks/useTheme";
@@ -27,7 +27,7 @@ import { useTabBarInset } from "@/hooks/useTabBarInset";
 import { Spacing } from "@/constants/colors";
 import { formatCurrency } from "@/utils/formatters";
 import { Typography } from "@/constants/typography";
-import { Ionicons } from "@expo/vector-icons";
+import { Icon } from "@/components/ui/Icon";
 import { useState, useMemo, useEffect } from "react";
 
 type FilterType =
@@ -284,7 +284,7 @@ export default function ProductsScreen() {
                   variant={item.is_active ? "success" : "default"}
                   size="sm"
                 />
-                <Ionicons
+                <Icon
                   name="chevron-forward"
                   size={20}
                   color={colors.textSecondary}

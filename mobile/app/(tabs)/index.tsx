@@ -1,6 +1,5 @@
 import {
   View,
-  Text,
   ScrollView,
   TouchableOpacity,
   StyleSheet,
@@ -10,6 +9,7 @@ import {
   StatusBar,
   RefreshControl,
 } from "react-native";
+import { Text } from "@/components/ui/Text";
 import { useState, useRef } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { LinearGradient } from "expo-linear-gradient";
@@ -47,7 +47,7 @@ import { FAB } from "@/components/ui/FAB";
 import { useTabBarInset } from "@/hooks/useTabBarInset";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Typography } from "@/constants/typography";
-import { Ionicons } from "@expo/vector-icons";
+import { Icon } from "@/components/ui/Icon";
 import { useEffect } from "react";
 import { useWelcome } from "@/hooks/useWelcome";
 import { WelcomeModal } from "@/components/onboarding/WelcomeModal";
@@ -230,7 +230,7 @@ export default function DashboardScreen() {
                   shadowColor={colors.primary}
                 >
                   <View style={styles.statIconWrapper}>
-                    <Ionicons name="trending-up" size={26} color="#FFFFFF" />
+                    <Icon name="trending-up" size={26} color="#FFFFFF" />
                   </View>
                   <Text
                     style={styles.statValue}
@@ -259,7 +259,7 @@ export default function DashboardScreen() {
                   shadowColor={colors.error}
                 >
                   <View style={styles.statIconWrapper}>
-                    <Ionicons name="trending-down" size={26} color="#FFFFFF" />
+                    <Icon name="trending-down" size={26} color="#FFFFFF" />
                   </View>
                   <Text
                     style={styles.statValue}
@@ -287,8 +287,8 @@ export default function DashboardScreen() {
                   <View style={styles.quickStatContent}>
                     <IconBadge
                       icon="document-text-outline"
-                      backgroundColor={colors.accentLight + "20"}
-                      iconColor={colors.accent}
+                      backgroundColor={colors.tealLight + "20"}
+                      iconColor={colors.teal}
                       size={40}
                     />
                     <View style={styles.quickStatInfo}>
@@ -404,7 +404,7 @@ export default function DashboardScreen() {
                     { backgroundColor: colors.primarySoft },
                   ]}
                 >
-                  <Ionicons name="bar-chart" size={28} color={colors.primaryText} />
+                  <Icon name="bar-chart" size={28} color={colors.primaryText} />
                 </View>
                 <View style={styles.monthlyStatsText}>
                   <Text
@@ -422,7 +422,7 @@ export default function DashboardScreen() {
                   </Text>
                 </View>
               </View>
-              <Ionicons
+              <Icon
                 name="chevron-forward"
                 size={24}
                 color={colors.textSecondary}
@@ -502,7 +502,7 @@ export default function DashboardScreen() {
                   { backgroundColor: colors.warningLight },
                 ]}
               >
-                <Ionicons name="warning" size={24} color={colors.warningText} />
+                <Icon name="warning" size={24} color={colors.warningText} />
                 <View style={styles.alertText}>
                   <Text style={[styles.alertTitle, { color: colors.text }]}>
                     Low Stock Alert
@@ -517,7 +517,7 @@ export default function DashboardScreen() {
                     running low on stock
                   </Text>
                 </View>
-                <Ionicons
+                <Icon
                   name="chevron-forward"
                   size={20}
                   color={colors.textSecondary}
@@ -609,8 +609,8 @@ export default function DashboardScreen() {
                   <View style={styles.expenseInfo}>
                     <IconBadge
                       icon="receipt-outline"
-                      backgroundColor={colors.accentLight + "20"}
-                      iconColor={colors.accent}
+                      backgroundColor={colors.tealLight + "20"}
+                      iconColor={colors.teal}
                       size={32}
                     />
                     <View>

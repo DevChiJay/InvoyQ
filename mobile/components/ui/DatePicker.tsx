@@ -1,7 +1,13 @@
 import React, { useState } from 'react';
-import { View, Text, TouchableOpacity, Platform, StyleSheet } from 'react-native';
+import {
+  View,
+  TouchableOpacity,
+  Platform,
+  StyleSheet,
+} from 'react-native';
+import { Text } from '@/components/ui/Text';
 import DateTimePicker, { DateTimePickerEvent } from '@react-native-community/datetimepicker';
-import { Ionicons } from '@expo/vector-icons';
+import { Icon } from "@/components/ui/Icon";
 import { useTheme } from '@/hooks/useTheme';
 import { formatDate } from '@/utils/formatters';
 import { BorderRadius, Spacing } from '@/constants/colors';
@@ -60,7 +66,7 @@ export function DatePicker({
         accessibilityLabel={value ? `Date, ${displayValue}` : placeholder}
         accessibilityHint="Opens the date picker"
       >
-        <Ionicons
+        <Icon
           name="calendar-outline"
           size={20}
           color={value ? colors.text : colors.textSecondary}

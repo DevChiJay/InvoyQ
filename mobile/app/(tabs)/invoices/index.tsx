@@ -1,12 +1,12 @@
 import {
   View,
-  Text,
   FlatList,
   StyleSheet,
   TouchableOpacity,
   ActivityIndicator,
   RefreshControl,
 } from "react-native";
+import { Text } from "@/components/ui/Text";
 import { Stack, router } from "expo-router";
 import { useInfiniteInvoices } from "@/hooks/useInvoices";
 import { useTheme } from "@/hooks/useTheme";
@@ -25,7 +25,7 @@ import { useDebounce } from "@/hooks/useDebounce";
 import { useFilterState } from "@/hooks/useFilterState";
 import { Spacing } from "@/constants/colors";
 import { Typography } from "@/constants/typography";
-import { Ionicons } from "@expo/vector-icons";
+import { Icon } from "@/components/ui/Icon";
 import { formatCurrency, formatDate } from "@/utils/formatters";
 import { useState, useCallback, useEffect } from "react";
 
@@ -261,7 +261,7 @@ export default function InvoicesScreen() {
               <View style={styles.invoiceDetails}>
                 {item.issued_date && (
                   <View style={styles.detailRow}>
-                    <Ionicons
+                    <Icon
                       name="calendar-outline"
                       size={16}
                       color={colors.textSecondary}
@@ -278,7 +278,7 @@ export default function InvoicesScreen() {
                 )}
                 {item.due_date && (
                   <View style={styles.detailRow}>
-                    <Ionicons
+                    <Icon
                       name="time-outline"
                       size={16}
                       color={colors.textSecondary}
@@ -313,7 +313,7 @@ export default function InvoicesScreen() {
                       item.currency,
                     )}
                   </Text>
-                  <Ionicons
+                  <Icon
                     name="chevron-forward"
                     size={20}
                     color={colors.textSecondary}

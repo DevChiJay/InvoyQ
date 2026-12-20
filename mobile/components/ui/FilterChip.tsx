@@ -1,6 +1,11 @@
 import React from 'react';
-import { TouchableOpacity, Text, StyleSheet, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import {
+  TouchableOpacity,
+  StyleSheet,
+  View,
+} from 'react-native';
+import { Text } from '@/components/ui/Text';
+import { Icon, type IconName } from "@/components/ui/Icon";
 import { useTheme } from '@/hooks/useTheme';
 import { BorderRadius } from '@/constants/colors';
 import { Typography } from '@/constants/typography';
@@ -9,7 +14,7 @@ interface FilterChipProps {
   label: string;
   selected: boolean;
   onPress: () => void;
-  icon?: keyof typeof Ionicons.glyphMap;
+  icon?: IconName;
   count?: number;
 }
 
@@ -34,7 +39,7 @@ export function FilterChip({ label, selected, onPress, icon, count }: FilterChip
       accessibilityState={{ selected }}
     >
       {icon && (
-        <Ionicons name={icon} size={16} color={contentColor} style={styles.icon} />
+        <Icon name={icon} size={16} color={contentColor} style={styles.icon} />
       )}
       <Text style={[styles.label, { color: contentColor }]} maxFontSizeMultiplier={1.3}>
         {label}

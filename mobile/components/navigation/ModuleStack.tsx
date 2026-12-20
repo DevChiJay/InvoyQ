@@ -1,11 +1,12 @@
 import { useCallback, useRef } from "react";
 import { Platform, StyleSheet, TouchableOpacity } from "react-native";
 import { Href, Stack, router, usePathname, useSegments } from "expo-router";
-import { Ionicons } from "@expo/vector-icons";
+import { Icon } from "@/components/ui/Icon";
 import { useFocusEffect } from "@react-navigation/native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTheme } from "@/hooks/useTheme";
 import { MIN_TOUCH_TARGET } from "@/constants/colors";
+import { fontFamilies } from "@/constants/theme";
 
 /** Back arrow used by every module stack: 44pt target, labelled for screen readers. */
 export function HeaderBackButton() {
@@ -19,7 +20,7 @@ export function HeaderBackButton() {
       accessibilityRole="button"
       accessibilityLabel="Go back"
     >
-      <Ionicons name="arrow-back" size={24} color={colors.text} />
+      <Icon name="arrow-back" size={24} color={colors.text} />
     </TouchableOpacity>
   );
 }
@@ -76,6 +77,7 @@ export function ModuleStack({
         headerStyle: { backgroundColor: colors.surface },
         headerTintColor: colors.text,
         headerShadowVisible: false,
+        headerTitleStyle: { fontFamily: fontFamilies["700"] },
         gestureEnabled: true,
         gestureDirection: "horizontal",
         animation: "slide_from_right",

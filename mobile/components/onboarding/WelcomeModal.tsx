@@ -2,13 +2,13 @@ import { useState } from "react";
 import {
   Modal,
   View,
-  Text,
   ScrollView,
   StyleSheet,
   KeyboardAvoidingView,
   Platform,
 } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import { Text } from "@/components/ui/Text";
+import { Icon, type IconName } from "@/components/ui/Icon";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTheme } from "@/hooks/useTheme";
 import { Button } from "@/components/ui/Button";
@@ -31,7 +31,7 @@ type WelcomeModalProps = {
 };
 
 type Step = {
-  icon: keyof typeof Ionicons.glyphMap;
+  icon: IconName;
   title: string;
   body: string;
 };
@@ -90,7 +90,7 @@ export function WelcomeModal({
           keyboardShouldPersistTaps="handled"
         >
           <View style={[styles.badge, { backgroundColor: colors.primarySoft }]}>
-            <Ionicons name="rocket-outline" size={40} color={colors.primaryText} />
+            <Icon name="rocket-outline" size={40} color={colors.primaryText} />
           </View>
 
           <Text style={[styles.title, { color: colors.text }]} accessibilityRole="header">
@@ -110,7 +110,7 @@ export function WelcomeModal({
                 ]}
               >
                 <View style={[styles.stepIcon, { backgroundColor: colors.primarySoft }]}>
-                  <Ionicons name={step.icon} size={22} color={colors.primaryText} />
+                  <Icon name={step.icon} size={22} color={colors.primaryText} />
                 </View>
                 <View style={styles.stepText}>
                   <Text style={[styles.stepTitle, { color: colors.text }]}>

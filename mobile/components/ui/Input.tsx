@@ -1,5 +1,9 @@
 import React from 'react';
-import { TextInput, StyleSheet, TextInputProps } from 'react-native';
+import {
+  StyleSheet,
+  TextInputProps,
+} from 'react-native';
+import { TextInput } from '@/components/ui/Text';
 import { useTheme } from '@/hooks/useTheme';
 import { BorderRadius, Spacing } from '@/constants/colors';
 import { Typography } from '@/constants/typography';

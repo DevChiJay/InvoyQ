@@ -1,6 +1,5 @@
 import {
   View,
-  Text,
   StyleSheet,
   TouchableOpacity,
   ScrollView,
@@ -9,6 +8,7 @@ import {
   Linking,
   Switch,
 } from "react-native";
+import { Text } from "@/components/ui/Text";
 import { Stack, router } from "expo-router";
 import { useTabBarInset } from "@/hooks/useTabBarInset";
 import * as Updates from "expo-updates";
@@ -19,7 +19,7 @@ import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { Spacing, BorderRadius } from "@/constants/colors";
 import { Typography } from "@/constants/typography";
-import { Ionicons } from "@expo/vector-icons";
+import { Icon, type IconName } from "@/components/ui/Icon";
 import { ProBadge } from "@/components/ui/ProBadge";
 import { isProActive } from "@/utils/plan";
 import { useNotificationSettings } from "@/hooks/useNotificationSettings";
@@ -146,7 +146,7 @@ export default function SettingsScreen() {
                 {user?.email}
               </Text>
             </View>
-            <Ionicons
+            <Icon
               name="chevron-forward"
               size={20}
               color={colors.textTertiary}
@@ -266,7 +266,7 @@ export default function SettingsScreen() {
       <Card variant="elevated" style={styles.updateCard}>
         <View style={styles.updateContent}>
           <View style={styles.updateHeader}>
-            <Ionicons name="sync-outline" size={24} color={colors.primaryText} />
+            <Icon name="sync-outline" size={24} color={colors.primaryText} />
             <View style={styles.updateInfo}>
               <Text style={[styles.updateTitle, { color: colors.text }]}>
                 App Updates
@@ -312,7 +312,7 @@ export default function SettingsScreen() {
 }
 
 interface SettingItemProps {
-  icon: keyof typeof Ionicons.glyphMap;
+  icon: IconName;
   title: string;
   subtitle: string;
   /** Omit for an informational row: no chevron and not tappable. */
@@ -343,7 +343,7 @@ function SettingItem({
       <View
         style={[styles.iconContainer, { backgroundColor: colors.primarySoft }]}
       >
-        <Ionicons name={icon} size={20} color={colors.primaryText} />
+        <Icon name={icon} size={20} color={colors.primaryText} />
       </View>
       <View style={styles.settingInfo}>
         <Text style={[styles.settingTitle, { color: colors.text }]}>
@@ -354,14 +354,14 @@ function SettingItem({
         </Text>
       </View>
       {onPress && (
-        <Ionicons name="chevron-forward" size={20} color={colors.textTertiary} />
+        <Icon name="chevron-forward" size={20} color={colors.textTertiary} />
       )}
     </Row>
   );
 }
 
 interface ToggleItemProps {
-  icon: keyof typeof Ionicons.glyphMap;
+  icon: IconName;
   title: string;
   subtitle: string;
   value: boolean;
@@ -384,7 +384,7 @@ function ToggleItem({
       <View
         style={[styles.iconContainer, { backgroundColor: colors.primarySoft }]}
       >
-        <Ionicons name={icon} size={20} color={colors.primaryText} />
+        <Icon name={icon} size={20} color={colors.primaryText} />
       </View>
       <View style={styles.settingInfo}>
         <Text style={[styles.settingTitle, { color: colors.text }]}>

@@ -1,6 +1,11 @@
 import React from 'react';
-import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import {
+  View,
+  StyleSheet,
+  TouchableOpacity,
+} from 'react-native';
+import { Text } from '@/components/ui/Text';
+import { Icon } from "@/components/ui/Icon";
 import { useTheme } from '@/hooks/useTheme';
 import { BorderRadius, MIN_TOUCH_TARGET, Spacing } from '@/constants/colors';
 import { Typography } from '@/constants/typography';
@@ -23,7 +28,7 @@ export function ErrorState({
   return (
     <View style={styles.container}>
       <View style={[styles.iconContainer, { backgroundColor: colors.error + '20' }]}>
-        <Ionicons name="alert-circle-outline" size={48} color={colors.errorText} />
+        <Icon name="alert-circle-outline" size={48} color={colors.errorText} />
       </View>
       
       <Text style={[styles.title, { color: colors.text }]}>{title}</Text>
@@ -36,7 +41,7 @@ export function ErrorState({
           accessibilityRole="button"
           accessibilityLabel={retryLabel}
         >
-          <Ionicons name="refresh-outline" size={20} color={colors.onPrimary} />
+          <Icon name="refresh-outline" size={20} color={colors.onPrimary} />
           <Text style={[styles.retryText, { color: colors.onPrimary }]}>{retryLabel}</Text>
         </TouchableOpacity>
       )}

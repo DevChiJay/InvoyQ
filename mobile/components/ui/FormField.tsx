@@ -1,5 +1,10 @@
 import React from 'react';
-import { View, Text, StyleSheet, ViewStyle } from 'react-native';
+import {
+  View,
+  StyleSheet,
+  ViewStyle,
+} from 'react-native';
+import { Text } from '@/components/ui/Text';
 import { useTheme } from '@/hooks/useTheme';
 import { Spacing } from '@/constants/colors';
 import { Typography } from '@/constants/typography';

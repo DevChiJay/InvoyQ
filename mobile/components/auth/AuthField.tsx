@@ -1,20 +1,19 @@
 import React, { useState } from 'react';
 import {
   View,
-  Text,
-  TextInput,
   TextInputProps,
   TouchableOpacity,
   StyleSheet,
 } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { Text, TextInput } from '@/components/ui/Text';
+import { Icon, type IconName } from "@/components/ui/Icon";
 import { useTheme } from '@/hooks/useTheme';
 import { BorderRadius, HIT_SLOP, Spacing } from '@/constants/colors';
 import { Typography } from '@/constants/typography';
 
 interface AuthFieldProps extends Omit<TextInputProps, 'style'> {
   label: string;
-  icon: keyof typeof Ionicons.glyphMap;
+  icon: IconName;
   /** Adds a show/hide toggle and hides the text while toggled off. */
   password?: boolean;
   /** Node rendered on the right of the label row, e.g. a "Forgot password?" link. */
@@ -48,7 +47,7 @@ export function AuthField({
           { backgroundColor: colors.inputBackground, borderColor: colors.border },
         ]}
       >
-        <Ionicons
+        <Icon
           name={icon}
           size={20}
           color={colors.textSecondary}
@@ -72,7 +71,7 @@ export function AuthField({
             accessibilityRole="button"
             accessibilityLabel={visible ? 'Hide password' : 'Show password'}
           >
-            <Ionicons
+            <Icon
               name={visible ? 'eye-off-outline' : 'eye-outline'}
               size={20}
               color={colors.textSecondary}
