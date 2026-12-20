@@ -30,6 +30,15 @@ if (!BASE_URL || !validateApiUrl(BASE_URL)) {
   console.warn("⚠️ Invalid API URL configuration:", BASE_URL);
 }
 
+/**
+ * Feature flags. `offlineQueue` gates the v1.4 offline-queue UI (components/offline): the
+ * banner and "Saved on this phone" badge for invoices waiting to send. The offline write queue
+ * itself is a separate build, so this stays false and nothing renders those components yet.
+ */
+export const FEATURES = {
+  offlineQueue: false,
+} as const;
+
 export const API_CONFIG = {
   BASE_URL: `${BASE_URL}/v1`,
   TIMEOUT: 30000,

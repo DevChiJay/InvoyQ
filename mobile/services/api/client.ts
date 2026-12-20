@@ -4,24 +4,51 @@ import { Platform } from 'react-native';
 import { API_CONFIG } from '@/constants/config';
 import { tokenStorage } from '@/services/storage/tokenStorage';
 import { router } from 'expo-router';
-
-let isRefreshing = false;
-let failedQueue: Array<{ resolve: (token: string) => void; reject: (error: any) => void }> = [];
-
-const processQueue = (error: any, token: string | null = null) => {
-  failedQueue.forEach(prom => {
-    if (error) {
-      prom.reject(error);
-    } else {
-      prom.resolve(token!);
-    }
-  });
-  failedQueue = [];
-};
+import { createRefreshGate } from './refreshGate';
 
 const getDeviceId = (): string => {
   return Device.modelName || Device.osName || 'unknown-device';
 };
+
+/**
+ * The one refresh path: every 401 awaits the same refresh (see refreshGate.ts). On failure the
+ * tokens are cleared and the app goes to login once, then every waiting request rejects.
+ */
+const refreshGate = createRefreshGate(async () => {
+  try {
+    const refreshToken = await tokenStorage.getRefreshToken();
+    if (!refreshToken) {
+      throw new Error('No refresh token available');
+    }
+
+    const response = await axios.post(
+      `${API_CONFIG.BASE_URL}/auth/refresh`,
+      { refresh_token: refreshToken },
+      {
+        // Without a timeout a hung refresh would hold every waiting request.
+        timeout: API_CONFIG.TIMEOUT,
+        headers: {
+          'X-Device-Id': getDeviceId(),
+        },
+      }
+    );
+
+    const { access_token, refresh_token } = response.data;
+    await tokenStorage.setTokens(access_token, refresh_token);
+    return access_token as string;
+  } catch (refreshError) {
+    await tokenStorage.removeAllTokens();
+    // Always leave for login. The old canGoBack() check skipped this on a cold start (the tabs
+    // are the root, so there is no back), which left a signed-out user on an empty dashboard.
+    try {
+      router.replace('/(auth)/login');
+    } catch {
+      // Navigator not mounted yet: the root layout's startup check finds no token and sends
+      // the user to login itself.
+    }
+    throw refreshError;
+  }
+});
 
 export const apiClient: AxiosInstance = axios.create({
   baseURL: API_CONFIG.BASE_URL,
@@ -64,70 +91,22 @@ apiClient.interceptors.response.use(
         return Promise.reject(error);
       }
 
-      if (isRefreshing) {
-        // Queue the request until refresh is complete
-        return new Promise((resolve, reject) => {
-          failedQueue.push({ resolve, reject });
-        })
-          .then(token => {
-            if (originalRequest.headers) {
-              originalRequest.headers.Authorization = `Bearer ${token}`;
-            }
-            return apiClient(originalRequest);
-          })
-          .catch(err => Promise.reject(err));
-      }
-
       originalRequest._retry = true;
-      isRefreshing = true;
 
-      try {
-        const refreshToken = await tokenStorage.getRefreshToken();
-        
-        if (!refreshToken) {
-          throw new Error('No refresh token available');
-        }
-
-        // Call refresh endpoint
-        const response = await axios.post(
-          `${API_CONFIG.BASE_URL}/auth/refresh`,
-          { refresh_token: refreshToken },
-          {
-            headers: {
-              'X-Device-Id': getDeviceId(),
-            }
-          }
-        );
-
-        const { access_token, refresh_token } = response.data;
-
-        // Store new tokens
-        await tokenStorage.setTokens(access_token, refresh_token);
-
-        // Update authorization header
-        if (originalRequest.headers) {
-          originalRequest.headers.Authorization = `Bearer ${access_token}`;
-        }
-
-        // Process queued requests
-        processQueue(null, access_token);
-
-        // Retry original request
+      // Sent with an old token while another request already refreshed: retry with the new one
+      // instead of refreshing again (the old refresh token has been rotated away).
+      const sentToken = String(originalRequest.headers?.Authorization ?? '').replace(/^Bearer /, '');
+      const currentToken = await tokenStorage.getToken();
+      if (currentToken && sentToken && currentToken !== sentToken) {
+        originalRequest.headers.Authorization = `Bearer ${currentToken}`;
         return apiClient(originalRequest);
-      } catch (refreshError) {
-        // Refresh failed - clear tokens and redirect to login
-        processQueue(refreshError, null);
-        await tokenStorage.removeAllTokens();
-        
-        // Navigate to login if not already there
-        if (router.canGoBack()) {
-          router.replace('/(auth)/login');
-        }
-        
-        return Promise.reject(refreshError);
-      } finally {
-        isRefreshing = false;
       }
+
+      const accessToken = await refreshGate.refresh();
+      if (originalRequest.headers) {
+        originalRequest.headers.Authorization = `Bearer ${accessToken}`;
+      }
+      return apiClient(originalRequest);
     }
 
     return Promise.reject(error);

@@ -7,8 +7,7 @@ import { Icon } from "@/components/ui/Icon";
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNetworkStatus } from '@/utils/offline';
 import { useTheme } from '@/hooks/useTheme';
-import { Spacing } from '@/constants/colors';
-import { Typography } from '@/constants/typography';
+import { space, type } from '@/constants/theme';
 
 export function OfflineBanner() {
   const { isOnline } = useNetworkStatus();
@@ -23,15 +22,15 @@ export function OfflineBanner() {
       style={[
         styles.banner,
         {
-          backgroundColor: colors.warningLight,
-          borderBottomColor: colors.warning,
-          paddingTop: insets.top + Spacing.sm,
+          // v1.4: inverse colours, as the refreshed offline banner.
+          backgroundColor: colors.fg,
+          paddingTop: insets.top + space['3'],
         },
       ]}
     >
-      <Icon name="cloud-offline-outline" size={18} color={colors.warningText} />
-      <Text style={[styles.text, { color: colors.warningText }]}>
-        You're offline. Changes will sync when you reconnect.
+      <Icon name="cloud-offline-outline" size={20} color={colors.surface} />
+      <Text style={[styles.text, { color: colors.surface }]}>
+        You&apos;re offline. Changes will sync when you reconnect.
       </Text>
     </View>
   );
@@ -40,16 +39,14 @@ export function OfflineBanner() {
 const styles = StyleSheet.create({
   banner: {
     flexDirection: 'row',
-    paddingHorizontal: Spacing.md,
-    paddingBottom: Spacing.sm,
+    paddingHorizontal: space['4'],
+    paddingBottom: space['3'],
     alignItems: 'center',
     justifyContent: 'center',
-    gap: Spacing.sm,
-    borderBottomWidth: 1,
+    gap: space['3'],
   },
   text: {
+    ...type.label,
     flexShrink: 1,
-    fontSize: Typography.sizes.sm,
-    fontWeight: Typography.weights.semibold,
   },
 });
