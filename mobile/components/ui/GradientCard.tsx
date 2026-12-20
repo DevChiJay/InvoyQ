@@ -7,6 +7,8 @@ interface GradientCardProps {
   colors: [string, string, ...string[]];
   style?: StyleProp<ViewStyle>;
   shadowColor?: string;
+  /** v1.4 flat fill: no decorative circles and the soft shadow-1 (dashboard totals). */
+  solid?: boolean;
 }
 
 // Sizing props that position the card inside its parent. Percentage widths and
@@ -46,6 +48,7 @@ export function GradientCard({
   colors,
   style,
   shadowColor,
+  solid = false,
 }: GradientCardProps) {
   const { outer, inner } = splitStyle(style);
 
@@ -53,7 +56,7 @@ export function GradientCard({
     <View
       style={[
         styles.container,
-        shadowColor ? { ...Shadows.lg, shadowColor } : Shadows.lg,
+        solid ? Shadows.sm : shadowColor ? { ...Shadows.lg, shadowColor } : Shadows.lg,
         outer,
       ]}
     >
@@ -64,8 +67,8 @@ export function GradientCard({
         style={[styles.gradient, inner]}
       >
         {/* Decorative circle — top-right */}
-        <View style={styles.decorCircleLarge} pointerEvents="none" />
-        <View style={styles.decorCircleSmall} pointerEvents="none" />
+        {!solid && <View style={styles.decorCircleLarge} pointerEvents="none" />}
+        {!solid && <View style={styles.decorCircleSmall} pointerEvents="none" />}
         {children}
       </LinearGradient>
     </View>

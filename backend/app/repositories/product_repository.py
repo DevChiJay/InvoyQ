@@ -17,6 +17,16 @@ from decimal import Decimal
 AUTO_SKU_ATTEMPTS = 5
 
 
+# Stock bands for the `stock_status` list filter. Matches the app's existing Products filter:
+# out = 0, low = 1-10, in = more than 10.
+LOW_STOCK_MAX = 10
+STOCK_STATUS_FILTERS = {
+    "in": {"quantity_available": {"$gt": LOW_STOCK_MAX}},
+    "low": {"quantity_available": {"$gt": 0, "$lte": LOW_STOCK_MAX}},
+    "out": {"quantity_available": {"$lte": 0}},
+}
+
+
 class ProductRepository(BaseRepository[ProductInDB]):
     """Repository for product operations."""
     
@@ -150,6 +160,7 @@ class ProductRepository(BaseRepository[ProductInDB]):
         user_id: str,
         is_active: Optional[bool] = None,
         search: Optional[str] = None,
+        stock_status: Optional[str] = None,
         skip: int = 0,
         limit: int = 50,
         sort_by: str = "created_at",
@@ -183,6 +194,9 @@ class ProductRepository(BaseRepository[ProductInDB]):
         # Filter by active status
         if is_active is not None:
             filter_query["is_active"] = is_active
+
+        if stock_status:
+            filter_query.update(STOCK_STATUS_FILTERS[stock_status])
         
         # Add search filter
         if search:
@@ -345,7 +359,8 @@ class ProductRepository(BaseRepository[ProductInDB]):
     async def count_by_user(
         self,
         user_id: str,
-        is_active: Optional[bool] = None
+        is_active: Optional[bool] = None,
+        stock_status: Optional[str] = None,
     ) -> int:
         """
         Count products for a user.
@@ -360,6 +375,8 @@ class ProductRepository(BaseRepository[ProductInDB]):
         filter_query = {"user_id": user_id}
         if is_active is not None:
             filter_query["is_active"] = is_active
+        if stock_status:
+            filter_query.update(STOCK_STATUS_FILTERS[stock_status])
         
         return await self.count(filter_query)
     

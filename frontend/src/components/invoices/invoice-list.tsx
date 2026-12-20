@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useRef } from "react";
 import Link from "next/link";
-import { FileText, Loader2, Pencil, Search, SearchX, Sparkles, Trash2 } from "lucide-react";
+import { AlertCircle, FileText, Loader2, Pencil, RefreshCw, Search, SearchX, Sparkles, Trash2 } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -32,6 +32,36 @@ interface InvoiceListProps {
   hasMore?: boolean;
   isLoadingMore?: boolean;
   onLoadMore?: () => void;
+  /** The list failed to load: show the error banner (cached rows, if any, stay below it). */
+  isError?: boolean;
+  onRetry?: () => void;
+  isRetrying?: boolean;
+}
+
+const SKELETON_ROWS = [0, 1, 2, 3, 4, 5];
+
+/** Loading placeholder in the table's own shape, so nothing jumps when rows arrive. */
+function InvoiceTableSkeleton() {
+  return (
+    <Card className="gap-0 overflow-hidden py-0" aria-busy="true" aria-label="Loading invoices">
+      <div className="hidden h-11 items-center gap-6 bg-surface-sunken px-4 md:flex">
+        {["w-16", "w-24", "w-14", "w-14", "w-14"].map((w, i) => (
+          <Skeleton key={i} className={`h-3.5 ${w} bg-line`} />
+        ))}
+        <Skeleton className="ml-auto h-3.5 w-16 bg-line" />
+      </div>
+      {SKELETON_ROWS.map((i) => (
+        <div key={i} className="flex h-16 items-center gap-6 border-t border-line px-4 first:border-t-0 md:first:border-t">
+          <Skeleton className="h-4 w-28" />
+          <Skeleton className="h-4 w-32" />
+          <Skeleton className="hidden h-4 w-20 md:block" />
+          <Skeleton className="hidden h-4 w-20 md:block" />
+          <Skeleton className="h-6 w-14 rounded-full" />
+          <Skeleton className="ml-auto h-4 w-24" />
+        </div>
+      ))}
+    </Card>
+  );
 }
 
 const STATUS_FILTERS = [
@@ -51,6 +81,9 @@ export function InvoiceList({
   hasMore = false,
   isLoadingMore = false,
   onLoadMore,
+  isError = false,
+  onRetry,
+  isRetrying = false,
 }: InvoiceListProps) {
   const [searchInput, setSearchInput] = useState(filters?.search || "");
   const sentinelRef = useRef<HTMLDivElement | null>(null);
@@ -100,7 +133,7 @@ export function InvoiceList({
   const sortDirection = (field: InvoiceListParams["sort_by"]) =>
     filters?.sort_by === field ? (filters?.sort_order === -1 ? "desc" : "asc") : null;
 
-  if (!isLoading && invoices.length === 0 && !hasActiveFilter) {
+  if (!isLoading && !isError && invoices.length === 0 && !hasActiveFilter) {
     return (
       <Card>
         <EmptyState
@@ -142,30 +175,42 @@ export function InvoiceList({
         </div>
         <ToggleGroup
           type="single"
-          variant="outline"
-          size="sm"
+          variant="segmented"
           value={activeStatus}
           onValueChange={(value) => value && handleStatusFilter(value)}
           aria-label="Filter by status"
-          className="flex w-full flex-wrap lg:w-auto"
+          className="flex w-full lg:w-auto"
         >
           {STATUS_FILTERS.map((f) => (
-            <ToggleGroupItem key={f.value} value={f.value} className="flex-1 px-3 lg:flex-none">
+            <ToggleGroupItem key={f.value} value={f.value} className="flex-1 lg:flex-none">
               {f.label}
             </ToggleGroupItem>
           ))}
         </ToggleGroup>
       </div>
 
-      {isLoading ? (
-        <Card className="gap-0 p-4" aria-busy="true">
-          <div className="space-y-3">
-            {[1, 2, 3, 4, 5].map((i) => (
-              <Skeleton key={i} className="h-12 w-full" />
-            ))}
+      {isError && (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center gap-3 rounded-md border border-danger-line bg-danger-soft px-4 py-3"
+        >
+          <AlertCircle className="size-5 shrink-0 text-danger" aria-hidden="true" />
+          <div className="flex min-w-0 flex-[1_1_280px] flex-col gap-1">
+            <span className="text-label text-danger-fg">Couldn&apos;t load your invoices.</span>
+            <span className="text-small text-fg">Check your connection, then try again. Your invoices are safe.</span>
           </div>
-        </Card>
-      ) : invoices.length === 0 ? (
+          {onRetry && (
+            <Button variant="ghost" className="px-2 text-accent-fg" onClick={onRetry} disabled={isRetrying}>
+              <RefreshCw className={isRetrying ? "animate-spin" : undefined} aria-hidden="true" />
+              Try again
+            </Button>
+          )}
+        </div>
+      )}
+
+      {isLoading ? (
+        <InvoiceTableSkeleton />
+      ) : isError && invoices.length === 0 ? null : invoices.length === 0 ? (
         <Card>
           <EmptyState
             icon={SearchX}
@@ -188,7 +233,7 @@ export function InvoiceList({
         <>
           {/* Desktop table */}
           <Card className="hidden gap-0 py-0 md:block">
-            <Table>
+            <Table className="min-w-[880px]">
               <TableHeader>
                 <TableRow>
                   <SortableHead label="Invoice" direction={sortDirection("number")} onSort={() => handleSort("number")} />
@@ -205,7 +250,7 @@ export function InvoiceList({
               <TableBody>
                 {invoices.map((invoice) => (
                   <TableRow key={invoice.id}>
-                    <TableCell className="font-medium">
+                    <TableCell className="text-body-strong whitespace-nowrap">
                       <Link
                         href={`/dashboard/invoices/${invoice.id}`}
                         className="rounded-sm hover:underline focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
@@ -214,13 +259,13 @@ export function InvoiceList({
                       </Link>
                     </TableCell>
                     <TableCell className="max-w-56 truncate">{invoiceClientName(invoice)}</TableCell>
-                    <TableCell className="text-muted-foreground">{formatDate(invoice.issued_date)}</TableCell>
-                    <TableCell className="text-muted-foreground">{formatDate(invoice.due_date)}</TableCell>
+                    <TableCell className="whitespace-nowrap text-fg-muted">{formatDate(invoice.issued_date)}</TableCell>
+                    <TableCell className="whitespace-nowrap text-fg-muted">{formatDate(invoice.due_date)}</TableCell>
                     <TableCell>
                       <StatusBadge status={invoice.status} />
                     </TableCell>
                     <TableCell className="text-right">
-                      <Money amount={invoice.total} currency={invoice.currency} className="font-medium" />
+                      <Money amount={invoice.total} currency={invoice.currency} className="money" />
                     </TableCell>
                     <TableCell className="text-right">
                       <div className="flex items-center justify-end gap-1">
@@ -235,7 +280,7 @@ export function InvoiceList({
                           aria-label={`Delete ${invoice.number}`}
                           onClick={() => onDelete?.(invoice.id, invoice.number ?? "")}
                         >
-                          <Trash2 className="text-destructive" />
+                          <Trash2 className="text-danger" />
                         </Button>
                       </div>
                     </TableCell>
@@ -255,13 +300,13 @@ export function InvoiceList({
                     className="min-w-0 flex-1 rounded-sm focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <p className="font-medium">{invoice.number}</p>
-                      <Money amount={invoice.total} currency={invoice.currency} className="font-semibold" />
+                      <p className="text-body-strong">{invoice.number}</p>
+                      <Money amount={invoice.total} currency={invoice.currency} className="money" />
                     </div>
-                    <p className="truncate text-sm text-muted-foreground">{invoiceClientName(invoice)}</p>
+                    <p className="truncate text-small text-fg-muted">{invoiceClientName(invoice)}</p>
                     <div className="mt-2 flex items-center justify-between gap-2">
                       <StatusBadge status={invoice.status} />
-                      <span className="text-xs text-muted-foreground">Due {formatDate(invoice.due_date)}</span>
+                      <span className="text-caption text-fg-muted">Due {formatDate(invoice.due_date)}</span>
                     </div>
                   </Link>
                   <Button
@@ -270,7 +315,7 @@ export function InvoiceList({
                     aria-label={`Delete ${invoice.number}`}
                     onClick={() => onDelete?.(invoice.id, invoice.number ?? "")}
                   >
-                    <Trash2 className="text-destructive" />
+                    <Trash2 className="text-danger" />
                   </Button>
                 </Card>
               </li>

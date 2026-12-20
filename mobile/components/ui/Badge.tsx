@@ -3,6 +3,7 @@ import {
   StyleSheet,
 } from 'react-native';
 import { Text } from '@/components/ui/Text';
+import { Icon, type IconName } from '@/components/ui/Icon';
 import { useTheme } from '@/hooks/useTheme';
 import { radius, space, type } from '@/constants/theme';
 
@@ -12,10 +13,12 @@ interface BadgeProps {
   size?: 'sm' | 'md';
   /** Leading 6px dot in the status colour (v1.4 status chips). Defaults on for status variants. */
   dot?: boolean;
+  /** Leading icon in place of the dot, e.g. the warning triangle on "Low stock". */
+  icon?: IconName;
 }
 
 /** v1.4 status chip: 24px pill, soft fill, text-safe colour, optional dot. */
-export function Badge({ label, variant = 'default', size = 'md', dot }: BadgeProps) {
+export function Badge({ label, variant = 'default', size = 'md', dot, icon }: BadgeProps) {
   const { colors } = useTheme();
 
   // Text uses the `*Text` tokens: the plain status colours are too light on
@@ -45,7 +48,9 @@ export function Badge({ label, variant = 'default', size = 'md', dot }: BadgePro
         size === 'sm' && styles.badgeSm,
       ]}
     >
-      {(dot ?? variant !== 'default') && (
+      {icon ? (
+        <Icon name={icon} size={14} color={variantColors.text} />
+      ) : (dot ?? variant !== 'default') && (
         <View style={[styles.dot, { backgroundColor: variantColors.dot }]} />
       )}
       <Text

@@ -28,21 +28,34 @@ import {
   AlertCircle,
   Sparkles,
 } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
 import type { ExtractedData } from "@/types/api";
 
 export const EXTRACTION_STORAGE_KEY = "extractedData";
 
-/** Small marker next to a field the AI filled in, so people know to check it. */
+/** v1.4 marker beside a label: the AI filled this field from the chat. */
 function AiFilled({ label = "AI" }: { label?: string }) {
   return (
-    <Badge variant="info" className="ml-2 gap-1 align-middle text-[11px]">
-      <Sparkles aria-hidden="true" />
+    <span className="ml-2 inline-flex items-center gap-1 align-middle text-caption font-semibold text-ai-mark">
+      <Sparkles className="size-3.5" aria-hidden="true" />
       {label}
       <span className="sr-only"> filled this from your chat. Please check it.</span>
-    </Badge>
+    </span>
   );
 }
+
+/** v1.4 marker: the app had to guess here, so the person should look before saving. */
+function CheckThis() {
+  return (
+    <span className="ml-2 inline-flex items-center gap-1 align-middle text-caption font-semibold text-warning-fg">
+      <AlertCircle className="size-3.5 text-warning-icon" aria-hidden="true" />
+      Check this
+    </span>
+  );
+}
+
+/** Control styling that goes with the markers above. */
+const AI_FIELD = "border-ai-line bg-ai-soft";
+const CHECK_FIELD = "border-[1.5px] border-warning bg-warning-soft";
 import { ClientFormModal } from "@/components/clients/client-form-modal";
 import { ClientCombobox } from "@/components/invoices/client-combobox";
 import type {
@@ -107,6 +120,15 @@ export function InvoiceForm({
   });
 
   const { data: defaultClients } = useClients(50, 0);
+  const [editedFields, setEditedFields] = useState<Set<string>>(() => new Set());
+  const aiFilled = (field: string, filled: unknown) => Boolean(filled) && !editedFields.has(field);
+  const aiLineDescriptions = new Set(
+    (extractedData?.line_items ?? []).map((line) => line.description),
+  );
+  const isAiItem = (description: string) => aiLineDescriptions.has(description);
+  const needsPriceCheck = (item: { description: string; unit_price: number }) =>
+    Boolean(extractedData?.needs_review?.includes(item.description)) && !item.unit_price;
+
   // Search for the extracted client by name so the match isn't limited to the first page of clients.
   const extractedClientName = extractedData?.client?.name ?? "";
   const { data: searchedClients } = useClientSearch(extractedClientName);
@@ -214,6 +236,7 @@ export function InvoiceForm({
             },
           ]),
   );
+  const priceChecks = items.filter(needsPriceCheck).length;
 
   const [errors, setErrors] = useState<Record<string, string>>({});
 
@@ -428,6 +451,8 @@ export function InvoiceForm({
 
   const handleChange = (field: string, value: string | number) => {
     setFormData((prev) => ({ ...prev, [field]: value }));
+    // An edited field is the person's own value now: drop its AI marker.
+    setEditedFields((prev) => (prev.has(field) ? prev : new Set(prev).add(field)));
     if (errors[field]) {
       setErrors((prev) => {
         const newErrors = { ...prev };
@@ -454,30 +479,22 @@ export function InvoiceForm({
       />
 
       {extractedData && (
-        <Alert className="border-primary/30 bg-accent/60">
-          <Sparkles className="h-4 w-4 text-primary" />
+        <Alert variant="ai" role="status">
+          <Sparkles />
           <AlertDescription className="space-y-2 text-foreground">
-            <p className="font-medium">
-              Check the details the AI filled in before you save.
+            <p className="text-label">
+              {priceChecks > 0
+                ? `The AI filled this in. ${priceChecks} ${priceChecks === 1 ? "field needs" : "fields need"} your check.`
+                : "Check the details the AI filled in before you save."}
+            </p>
+            <p className="text-small text-fg-muted">
+              {priceChecks > 0
+                ? "Look at the fields marked Check this before you create the invoice."
+                : "Fields marked AI came from your chat."}
               {typeof extractedData.confidence === "number" && (
-                <span className="font-normal text-muted-foreground">
-                  {" "}
-                  AI confidence: {Math.round(extractedData.confidence)}%.
-                </span>
+                <> AI confidence: {Math.round(extractedData.confidence)}%.</>
               )}
             </p>
-            <p className="text-muted-foreground">
-              Fields marked <AiFilled /> came from your chat.
-            </p>
-            {extractedData.needs_review && extractedData.needs_review.length > 0 && (
-              <p className="text-muted-foreground">
-                The chat didn&apos;t give a price for:{" "}
-                <span className="font-medium text-foreground">
-                  {extractedData.needs_review.join(", ")}
-                </span>
-                . Enter those amounts below.
-              </p>
-            )}
             {extractedData.client?.name && !matchedClient && !formData.client_id && (
               <div className="flex flex-wrap items-center gap-2 pt-1">
                 <span>
@@ -516,7 +533,7 @@ export function InvoiceForm({
             <div className="flex items-center justify-between">
               <Label htmlFor="client_id">
                 Client <span className="text-destructive">*</span>
-                {extractedData && matchedClient && formData.client_id === matchedClient.id && <AiFilled />}
+                {extractedData && matchedClient && formData.client_id === matchedClient.id && !editedFields.has("client_id") && <AiFilled />}
               </Label>
               <Button
                 type="button"
@@ -562,10 +579,11 @@ export function InvoiceForm({
             <div className="space-y-2">
               <Label htmlFor="due_date">
                 Due Date <span className="text-destructive">*</span>
-                {extractedData?.invoice_details?.due_date && <AiFilled />}
+                {aiFilled("due_date", extractedData?.invoice_details?.due_date) && <AiFilled />}
               </Label>
               <Input
                 id="due_date"
+                className={aiFilled("due_date", extractedData?.invoice_details?.due_date) ? AI_FIELD : undefined}
                 type="date"
                 value={formData.due_date}
                 onChange={(e) => handleChange("due_date", e.target.value)}
@@ -581,14 +599,17 @@ export function InvoiceForm({
             <div className="space-y-2">
               <Label htmlFor="currency">
                 Currency <span className="text-destructive">*</span>
-                {extractedData?.invoice_details?.currency && <AiFilled />}
+                {aiFilled("currency", extractedData?.invoice_details?.currency) && <AiFilled />}
               </Label>
               <Select
                 value={formData.currency}
                 onValueChange={(value) => handleChange("currency", value)}
                 disabled={isLoading}
               >
-                <SelectTrigger id="currency">
+                <SelectTrigger
+                  id="currency"
+                  className={aiFilled("currency", extractedData?.invoice_details?.currency) ? AI_FIELD : undefined}
+                >
                   <SelectValue placeholder="Select currency" />
                 </SelectTrigger>
                 <SelectContent>
@@ -765,12 +786,11 @@ export function InvoiceForm({
                 <div className="flex-1 space-y-2">
                   <Label htmlFor={`item-description-${index}`}>
                     Description
-                    {extractedData?.needs_review?.includes(item.description) && (
-                      <Badge variant="warning" className="ml-2">Check price</Badge>
-                    )}
+                    {isAiItem(item.description) && <AiFilled />}
                   </Label>
                   <Input
                     id={`item-description-${index}`}
+                    className={isAiItem(item.description) ? AI_FIELD : undefined}
                     value={item.description}
                     onChange={(e) =>
                       updateItem(index, "description", e.target.value)
@@ -780,9 +800,13 @@ export function InvoiceForm({
                   />
                 </div>
                 <div className="w-full md:w-24 space-y-2">
-                  <Label htmlFor={`item-quantity-${index}`}>Qty</Label>
+                  <Label htmlFor={`item-quantity-${index}`}>
+                    Qty
+                    {isAiItem(item.description) && <AiFilled />}
+                  </Label>
                   <Input
                     id={`item-quantity-${index}`}
+                    className={isAiItem(item.description) ? AI_FIELD : undefined}
                     type="number"
                     min="1"
                     value={item.quantity}
@@ -798,10 +822,17 @@ export function InvoiceForm({
                     disabled={isLoading}
                   />
                 </div>
-                <div className="w-full md:w-32 space-y-2">
-                  <Label htmlFor={`item-price-${index}`}>Unit Price</Label>
+                <div className="w-full md:w-40 space-y-2">
+                  <Label htmlFor={`item-price-${index}`} className="whitespace-nowrap">
+                    Unit Price
+                    {needsPriceCheck(item) ? <CheckThis /> : isAiItem(item.description) && <AiFilled />}
+                  </Label>
                   <Input
                     id={`item-price-${index}`}
+                    aria-describedby={needsPriceCheck(item) ? `item-price-note-${index}` : undefined}
+                    className={
+                      needsPriceCheck(item) ? CHECK_FIELD : isAiItem(item.description) ? AI_FIELD : undefined
+                    }
                     type="number"
                     min="0"
                     step="0.01"
@@ -817,6 +848,11 @@ export function InvoiceForm({
                     onFocus={(e) => e.target.select()}
                     disabled={isLoading}
                   />
+                  {needsPriceCheck(item) && (
+                    <p id={`item-price-note-${index}`} className="text-small text-warning-fg">
+                      The chat didn&apos;t give a price for this. Enter it.
+                    </p>
+                  )}
                 </div>
                 <div className="w-full md:w-32 space-y-2">
                   <Label htmlFor={`item-amount-${index}`}>Amount</Label>
@@ -927,10 +963,11 @@ export function InvoiceForm({
           <div className="space-y-2 pt-4">
             <Label htmlFor="notes">
               Notes
-              {extractedData?.notes && <AiFilled />}
+              {aiFilled("notes", extractedData?.notes) && <AiFilled />}
             </Label>
             <Textarea
               id="notes"
+              className={aiFilled("notes", extractedData?.notes) ? AI_FIELD : undefined}
               value={formData.notes}
               onChange={(e) => handleChange("notes", e.target.value)}
               placeholder="Additional notes or payment instructions"

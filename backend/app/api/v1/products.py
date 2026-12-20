@@ -8,7 +8,7 @@ Handles product catalog CRUD operations including:
 - Soft delete (deactivation)
 """
 
-from typing import Optional
+from typing import Literal, Optional
 from fastapi import APIRouter, Depends, HTTPException, status, Query
 from motor.motor_asyncio import AsyncIOMotorDatabase
 from pydantic import BaseModel
@@ -107,6 +107,9 @@ async def create_product(
 async def list_products(
     is_active: Optional[bool] = Query(None, description="Filter by active status"),
     search: Optional[str] = Query(None, description="Search in name, description, or SKU"),
+    stock_status: Optional[Literal["in", "low", "out"]] = Query(
+        None, description="Stock band: in (>10), low (1-10) or out (0)"
+    ),
     skip: int = Query(0, ge=0, description="Number of records to skip"),
     limit: int = Query(50, ge=1, le=100, description="Maximum records to return"),
     sort_by: str = Query("created_at", description="Field to sort by"),
@@ -131,6 +134,7 @@ async def list_products(
         user_id=str(current_user.id),
         is_active=is_active,
         search=search,
+        stock_status=stock_status,
         skip=skip,
         limit=limit,
         sort_by=sort_by,
@@ -140,7 +144,8 @@ async def list_products(
     # Count total for pagination metadata
     total = await repo.count_by_user(
         user_id=str(current_user.id),
-        is_active=is_active
+        is_active=is_active,
+        stock_status=stock_status,
     )
     
     return ProductListResponse(

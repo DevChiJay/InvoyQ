@@ -38,6 +38,7 @@ import { BusinessReminderModal } from "@/components/ui/BusinessReminderModal";
 import { formatCurrency } from "@/utils/formatters";
 import { STORAGE_KEYS } from "@/constants/config";
 import { HIT_SLOP } from "@/constants/colors";
+import { radius, shadows, type } from "@/constants/theme";
 import { useKeyboardOffset } from '@/hooks/useKeyboardOffset';
 import { parseLimitError } from "@/utils/limitError";
 import { useUsage } from "@/hooks/useUsage";
@@ -94,6 +95,8 @@ interface ProductItem {
   amount: number;
 }
 
+type AiMark = { tone: "ai" | "check"; note?: string };
+
 interface CustomItem {
   id: string;
   description: string;
@@ -111,7 +114,7 @@ function isProductItem(item: LineItem): item is ProductItem {
 
 export default function CreateInvoiceScreen() {
   const keyboardOffset = useKeyboardOffset();
-  const { colors } = useTheme();
+  const { colors, isDark } = useTheme();
   const insets = useSafeAreaInsets();
   const createInvoice = useCreateInvoice();
   const createClient = useCreateClient();
@@ -239,6 +242,7 @@ export default function CreateInvoiceScreen() {
 
   const handleChange = (field: string, value: string | Date) => {
     setFormData((prev) => ({ ...prev, [field]: value }));
+    clearAiMark(field);
     if (errors[field]) {
       setErrors((prev) => {
         const newErrors = { ...prev };
@@ -262,9 +266,25 @@ export default function CreateInvoiceScreen() {
   const [showExtractSheet, setShowExtractSheet] = useState(false);
   const [aiInfo, setAiInfo] = useState<{
     confidence: number;
-    needsReview: string[];
-    currencyNote?: string;
+    filledCount: number;
   } | null>(null);
+  // Fields the AI filled ("ai") or where the app had to guess ("check", with a note saying what
+  // to look at). Keys are form fields, or `item:<id>:<field>` for line items. A mark goes away as
+  // soon as the person edits that field.
+  const [aiMarks, setAiMarks] = useState<Record<string, AiMark>>({});
+  const clearAiMark = (key: string) =>
+    setAiMarks((prev) => {
+      if (!(key in prev)) return prev;
+      const next = { ...prev };
+      delete next[key];
+      return next;
+    });
+  const checkCount = Object.values(aiMarks).filter((m) => m.tone === "check").length;
+  const markProps = (key: string) => {
+    const mark = aiMarks[key];
+    return mark ? { marker: mark.tone, checkNote: mark.note } : {};
+  };
+  const toneOf = (key: string) => aiMarks[key]?.tone;
   // Extracted client waiting for the server search to come back, then either
   // matched to an existing client or offered as a "create client" suggestion.
   const [pendingClient, setPendingClient] = useState<
@@ -289,6 +309,7 @@ export default function CreateInvoiceScreen() {
     );
     if (match) {
       handleChange("client_id", match.id);
+      setAiMarks((prev) => ({ ...prev, client_id: { tone: "ai" } }));
       setSelectedClientData(match);
       setClientSuggestion(null);
     } else {
@@ -304,13 +325,32 @@ export default function CreateInvoiceScreen() {
     const supportedCurrency = currencyOptions.some(
       (option) => option.value === prefill.currency,
     );
+    const stamp = Date.now();
+    const marks: Record<string, AiMark> = {};
+    if (prefill.dueDate) marks.due_date = { tone: "ai" };
+    if (prefill.currency) {
+      marks.currency = supportedCurrency
+        ? { tone: "ai" }
+        : {
+            tone: "check",
+            note: `The chat said ${prefill.currency}, which isn't available here. Pick the currency.`,
+          };
+    }
+    if (prefill.notes && !formData.notes.trim()) marks.notes = { tone: "ai" };
+    prefill.items.forEach((item, index) => {
+      const id = `${stamp}-${index}`;
+      marks[`item:${id}:quantity`] = { tone: "ai" };
+      marks[`item:${id}:unit_price`] = prefill.needsReview.includes(item.description)
+        ? { tone: "check", note: "The chat didn't give a price for this. Enter it." }
+        : { tone: "ai" };
+    });
+    // The client is marked when the search finds them (see the effect above).
+    const clientCount =
+      !formData.client_id && (prefill.client.name || prefill.client.email) ? 1 : 0;
+    setAiMarks((prev) => ({ ...prev, ...marks }));
     setAiInfo({
       confidence: prefill.confidence,
-      needsReview: prefill.needsReview,
-      currencyNote:
-        prefill.currency && !supportedCurrency
-          ? `Currency ${prefill.currency} isn't available here. Check the currency before saving.`
-          : undefined,
+      filledCount: Object.keys(marks).length + clientCount,
     });
 
     setFormData((prev) => ({
@@ -323,7 +363,6 @@ export default function CreateInvoiceScreen() {
     }));
 
     if (prefill.items.length > 0) {
-      const stamp = Date.now();
       setLineItems((prev) => [
         ...prev,
         ...prefill.items.map(
@@ -556,6 +595,7 @@ export default function CreateInvoiceScreen() {
     field: string,
     value: string | number,
   ) => {
+    clearAiMark(`item:${id}:${field}`);
     setLineItems((prev) =>
       prev.map((item) => {
         if (item.id !== id) return item;
@@ -577,6 +617,11 @@ export default function CreateInvoiceScreen() {
 
   const removeLineItem = (id: string) => {
     setLineItems((prev) => prev.filter((item) => item.id !== id));
+    setAiMarks((prev) =>
+      Object.fromEntries(
+        Object.entries(prev).filter(([key]) => !key.startsWith(`item:${id}:`)),
+      ),
+    );
   };
 
   const calculateTotals = () => {
@@ -740,7 +785,7 @@ export default function CreateInvoiceScreen() {
   const selectedClient = selectedClientData;
 
   return (
-    <View style={[styles.container, { backgroundColor: colors.background }]}>
+    <View style={[styles.container, { backgroundColor: colors.canvas }]}>
       <KeyboardAvoidingView
         style={styles.keyboardView}
         behavior={Platform.OS === "ios" ? "padding" : "height"}
@@ -764,34 +809,40 @@ export default function CreateInvoiceScreen() {
           />
 
           {aiInfo && (
-            <Card variant="outlined" style={styles.section}>
-              <View style={styles.aiHeader}>
-                <Text style={[styles.aiTitle, { color: colors.text }]}>
-                  AI filled this in ({aiInfo.confidence}% confidence)
+            <View
+              accessibilityRole="summary"
+              accessibilityLiveRegion="polite"
+              style={[
+                styles.section,
+                styles.aiBanner,
+                { backgroundColor: colors.aiSoft, borderColor: colors.aiLine },
+              ]}
+            >
+              <Icon name="sparkles" size={20} color={colors.aiMark} />
+              <View style={styles.aiBannerText}>
+                <Text style={[styles.aiTitle, { color: colors.fg }]}>
+                  AI filled {aiInfo.filledCount}{" "}
+                  {aiInfo.filledCount === 1 ? "field" : "fields"}.
+                  {checkCount > 0
+                    ? ` ${checkCount} ${checkCount === 1 ? "needs" : "need"} your check.`
+                    : ""}
                 </Text>
-                <TouchableOpacity
-                  hitSlop={HIT_SLOP}
-                  accessibilityRole="button"
-                  accessibilityLabel="Dismiss AI summary"
-                  onPress={() => setAiInfo(null)}
-                >
-                  <Icon name="close" size={20} color={colors.textTertiary} />
-                </TouchableOpacity>
+                <Text style={[styles.aiText, { color: colors.fgMuted }]}>
+                  {checkCount > 0
+                    ? "Look at the field marked Check this before you create the invoice."
+                    : "Check every field before you save."}{" "}
+                  ({aiInfo.confidence}% confidence)
+                </Text>
               </View>
-              <Text style={[styles.aiText, { color: colors.textSecondary }]}>
-                Check every field before you save.
-              </Text>
-              {aiInfo.needsReview.length > 0 && (
-                <Text style={[styles.aiText, { color: colors.warningText }]}>
-                  Check the price on: {aiInfo.needsReview.join(", ")}
-                </Text>
-              )}
-              {aiInfo.currencyNote && (
-                <Text style={[styles.aiText, { color: colors.warningText }]}>
-                  {aiInfo.currencyNote}
-                </Text>
-              )}
-            </Card>
+              <TouchableOpacity
+                hitSlop={HIT_SLOP}
+                accessibilityRole="button"
+                accessibilityLabel="Dismiss AI summary"
+                onPress={() => setAiInfo(null)}
+              >
+                <Icon name="close" size={20} color={colors.fgMuted} />
+              </TouchableOpacity>
+            </View>
           )}
 
           {clientSuggestion && !formData.client_id && (
@@ -816,8 +867,9 @@ export default function CreateInvoiceScreen() {
               Client Information
             </Text>
 
-            <FormField label="Client" error={errors.client_id} required>
+            <FormField label="Client" error={errors.client_id} required {...markProps("client_id")}>
               <Select
+                tone={toneOf("client_id")}
                 value={formData.client_id}
                 onChange={handleClientSelect}
                 options={clientOptions}
@@ -882,8 +934,9 @@ export default function CreateInvoiceScreen() {
               />
             </FormField>
 
-            <FormField label="Due Date" error={errors.due_date} required>
+            <FormField label="Due Date" error={errors.due_date} required {...markProps("due_date")}>
               <DatePicker
+                tone={toneOf("due_date")}
                 value={formData.due_date}
                 onChange={(date) => handleChange("due_date", date)}
                 mode="date"
@@ -891,8 +944,9 @@ export default function CreateInvoiceScreen() {
               />
             </FormField>
 
-            <FormField label="Currency" error={errors.currency} required>
+            <FormField label="Currency" error={errors.currency} required {...markProps("currency")}>
               <Select
+                tone={toneOf("currency")}
                 value={formData.currency}
                 onChange={(value) => handleChange("currency", value)}
                 options={currencyOptions}
@@ -910,8 +964,9 @@ export default function CreateInvoiceScreen() {
               />
             </FormField>
 
-            <FormField label="Notes">
+            <FormField label="Notes" {...markProps("notes")}>
               <TextArea
+                tone={toneOf("notes")}
                 value={formData.notes}
                 onChangeText={(value) => handleChange("notes", value)}
                 placeholder="Additional notes or payment instructions..."
@@ -1047,8 +1102,9 @@ export default function CreateInvoiceScreen() {
 
                     <View style={styles.row}>
                       <View style={styles.halfField}>
-                        <FormField label="Quantity">
+                        <FormField label="Quantity" {...markProps(`item:${item.id}:quantity`)}>
                           <NumberInput
+                            tone={toneOf(`item:${item.id}:quantity`)}
                             value={item.quantity.toString()}
                             onChangeValue={(value) =>
                               updateLineItem(item.id, "quantity", value)
@@ -1059,8 +1115,9 @@ export default function CreateInvoiceScreen() {
                         </FormField>
                       </View>
                       <View style={styles.halfField}>
-                        <FormField label="Unit Price">
+                        <FormField label="Unit Price" {...markProps(`item:${item.id}:unit_price`)}>
                           <NumberInput
+                            tone={toneOf(`item:${item.id}:unit_price`)}
                             value={item.unit_price.toString()}
                             onChangeValue={(value) =>
                               updateLineItem(item.id, "unit_price", value)
@@ -1197,9 +1254,10 @@ export default function CreateInvoiceScreen() {
           styles.footer,
           {
             backgroundColor: colors.surface,
-            borderTopColor: colors.border,
+            borderTopColor: colors.line,
             paddingBottom: Math.max(insets.bottom, 16),
           },
+          isDark ? shadows.dark.shadow2 : shadows.light.shadow2,
         ]}
       >
         <Button
@@ -1837,21 +1895,25 @@ const styles = StyleSheet.create({
     marginBottom: 16,
   },
   sectionTitle: {
-    fontSize: 18,
-    fontWeight: "600",
+    ...type.h3,
+    fontFamily: type.h1.fontFamily,
     marginBottom: 16,
   },
-  aiHeader: {
+  aiBanner: {
     flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    marginBottom: 4,
+    alignItems: "flex-start",
+    gap: 12,
+    paddingVertical: 12,
+    paddingHorizontal: 16,
+    borderRadius: radius.md,
+    borderWidth: 1,
+  },
+  aiBannerText: {
+    flex: 1,
+    gap: 4,
   },
   aiTitle: {
-    fontSize: 15,
-    fontWeight: "600",
-    flex: 1,
-    marginRight: 8,
+    ...type.label,
   },
   aiText: {
     fontSize: 14,
@@ -1994,7 +2056,7 @@ const styles = StyleSheet.create({
   },
   modalOverlay: {
     flex: 1,
-    backgroundColor: "rgba(0, 0, 0, 0.5)",
+    backgroundColor: "rgba(17, 23, 34, 0.48)",
     justifyContent: "flex-end",
   },
   modalContent: {

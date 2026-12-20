@@ -26,8 +26,8 @@ import {
 import { useTabBarInset } from "@/hooks/useTabBarInset";
 import { Spacing } from "@/constants/colors";
 import { formatCurrency } from "@/utils/formatters";
-import { Typography } from "@/constants/typography";
 import { Icon } from "@/components/ui/Icon";
+import { space, type } from "@/constants/theme";
 import { useState, useMemo, useEffect } from "react";
 
 type FilterType =
@@ -133,7 +133,7 @@ export default function ProductsScreen() {
   };
 
   return (
-    <View style={[styles.container, { backgroundColor: colors.background }]}>
+    <View style={[styles.container, { backgroundColor: colors.canvas }]}>
       <Stack.Screen
         options={{
           title: "Products",
@@ -176,7 +176,7 @@ export default function ProductsScreen() {
           label="Low Stock"
           selected={filter === "low-stock"}
           onPress={() => setFilter("low-stock")}
-          icon="warning"
+          icon="warning-outline"
           count={getStockCount("low-stock")}
         />
         <FilterChip
@@ -272,37 +272,41 @@ export default function ProductsScreen() {
             <Card variant="elevated" style={styles.productCard}>
               <View style={styles.productHeader}>
                 <View style={styles.productInfo}>
-                  <Text style={[styles.productName, { color: colors.text }]}>
+                  <Text style={[styles.productName, { color: colors.fg }]}>
                     {item.name}
                   </Text>
-                  <Text style={[styles.sku, { color: colors.textSecondary }]}>
+                  <Text style={[styles.sku, { color: colors.fgMuted }]}>
                     SKU: {item.sku}
                   </Text>
                 </View>
-                <Badge
-                  label={item.is_active ? "Active" : "Inactive"}
-                  variant={item.is_active ? "success" : "default"}
-                  size="sm"
-                />
+                <View style={styles.badges}>
+                  {item.quantity_available > 0 && item.quantity_available <= 10 && (
+                    <Badge label="Low stock" variant="warning" icon="warning-outline" />
+                  )}
+                  <Badge
+                    label={item.is_active ? "Active" : "Inactive"}
+                    variant={item.is_active ? "success" : "default"}
+                  />
+                </View>
                 <Icon
                   name="chevron-forward"
                   size={20}
-                  color={colors.textSecondary}
+                  color={colors.fgMuted}
                   style={styles.chevron}
                 />
               </View>
 
               <View style={styles.productDetails}>
                 <View style={styles.detailRow}>
-                  <Text style={[styles.label, { color: colors.textSecondary }]}>
+                  <Text style={[styles.label, { color: colors.fgMuted }]}>
                     Price:
                   </Text>
-                  <Text style={[styles.value, { color: colors.text }]}>
+                  <Text style={[styles.value, { color: colors.fg }]}>
                     {formatCurrency(parseFloat(item.unit_price), item.currency)}
                   </Text>
                 </View>
                 <View style={styles.detailRow}>
-                  <Text style={[styles.label, { color: colors.textSecondary }]}>
+                  <Text style={[styles.label, { color: colors.fgMuted }]}>
                     Stock:
                   </Text>
                   <Text
@@ -311,10 +315,10 @@ export default function ProductsScreen() {
                       {
                         color:
                           item.quantity_available > 10
-                            ? colors.successText
+                            ? colors.successFg
                             : item.quantity_available > 0
-                              ? colors.warningText
-                              : colors.errorText,
+                              ? colors.warningFg
+                              : colors.dangerFg,
                       },
                     ]}
                   >
@@ -340,71 +344,68 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
   },
-  centered: {
-    flex: 1,
-    justifyContent: "center",
-    alignItems: "center",
-  },
   searchContainer: {
-    padding: Spacing.md,
-    paddingBottom: Spacing.sm,
+    padding: space['4'],
+    paddingBottom: space['3'],
   },
   filterContainer: {
     flexGrow: 0,
   },
   filterContent: {
-    paddingHorizontal: Spacing.md,
-    paddingBottom: Spacing.sm,
-    gap: Spacing.xs,
+    paddingHorizontal: space['4'],
+    paddingVertical: space['1'],
+    alignItems: "center",
   },
   listContent: {
-    padding: Spacing.md,
-    paddingTop: Spacing.sm,
+    padding: space['4'],
+    paddingTop: space['3'],
   },
   productCard: {
-    marginBottom: Spacing.md,
-    position: "relative",
+    marginBottom: space['3'],
+    gap: space['3'],
   },
   productHeader: {
     flexDirection: "row",
     justifyContent: "space-between",
-    alignItems: "center",
-    marginBottom: Spacing.sm,
+    alignItems: "flex-start",
+    gap: space['3'],
   },
   productInfo: {
     flex: 1,
-    marginRight: Spacing.sm,
+    gap: space['1'],
   },
   productName: {
-    fontSize: Typography.sizes.lg,
-    fontWeight: Typography.weights.semibold,
-    marginBottom: 2,
+    ...type.h3,
+    fontFamily: type.h1.fontFamily,
   },
   sku: {
-    fontSize: Typography.sizes.sm,
+    ...type.small,
+  },
+  badges: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    justifyContent: "flex-end",
+    gap: space['1'],
+    flexShrink: 1,
   },
   productDetails: {
-    gap: Spacing.xs,
+    gap: space['1'],
   },
   detailRow: {
     flexDirection: "row",
     justifyContent: "space-between",
   },
   label: {
-    fontSize: Typography.sizes.sm,
+    ...type.body,
   },
   value: {
-    fontSize: Typography.sizes.sm,
-    fontWeight: Typography.weights.medium,
+    ...type.money,
   },
   chevron: {
-    marginLeft: Spacing.xs,
+    marginTop: 2,
   },
   footer: {
-    paddingVertical: Spacing.md,
+    paddingVertical: space['4'],
     alignItems: "center",
-  },
-  errorText: {
-    fontSize: Typography.sizes.md,
   },
 });

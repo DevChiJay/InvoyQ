@@ -21,7 +21,7 @@ export function RecentInvoices({ invoices, isLoading }: RecentInvoicesProps) {
     <Card>
       <CardHeader className="flex flex-row items-start justify-between gap-4">
         <div>
-          <CardTitle as="h2" className="font-display text-lg">Recent invoices</CardTitle>
+          <CardTitle as="h2" className="text-h3 font-bold">Recent invoices</CardTitle>
           <CardDescription>Your latest five</CardDescription>
         </div>
         {invoices.length > 0 && (
@@ -52,25 +52,25 @@ export function RecentInvoices({ invoices, isLoading }: RecentInvoicesProps) {
             }
           />
         ) : (
-          <ul className="divide-y">
+          <ul className="divide-y divide-line">
             {invoices.map((invoice) => (
               <li key={invoice.id}>
                 <Link
                   href={`/dashboard/invoices/${invoice.id}`}
-                  className="-mx-2 flex items-center justify-between gap-4 rounded-lg px-2 py-3 transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+                  className="-mx-2 flex items-center justify-between gap-4 rounded-lg px-2 py-3 transition-colors hover:bg-surface-sunken focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
                 >
                   <div className="min-w-0">
                     <div className="flex items-center gap-2">
-                      <p className="font-medium">{invoice.number}</p>
+                      <p className="text-body-strong">{invoice.number}</p>
                       <StatusBadge status={invoice.status} />
                     </div>
-                    <p className="truncate text-sm text-muted-foreground">
+                    <p className="truncate text-small text-fg-muted">
                       {invoiceClientName(invoice)} · {formatRelativeDate(invoice.created_at)}
                     </p>
                   </div>
                   <div className="shrink-0 text-right">
-                    <Money amount={invoice.total} currency={invoice.currency} className="font-semibold" />
-                    <p className="text-xs text-muted-foreground">Due {formatDate(invoice.due_date)}</p>
+                    <Money amount={invoice.total} currency={invoice.currency} className="money" />
+                    <p className="text-small text-fg-muted">Due {formatDate(invoice.due_date)}</p>
                   </div>
                 </Link>
               </li>

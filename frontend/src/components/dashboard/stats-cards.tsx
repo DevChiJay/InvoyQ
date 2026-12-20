@@ -19,37 +19,58 @@ interface Kpi {
   hint: React.ReactNode;
   href: string;
   icon: LucideIcon;
+  /** danger: a red number (overdue). */
   tone?: "default" | "danger";
+  /** v1.4 solid cards: revenue on accent, expenses on danger. */
+  fill?: "accent" | "danger";
   featured?: boolean;
 }
 
-function KpiCard({ label, value, hint, href, icon: Icon, tone = "default", featured }: Kpi) {
+/** Long amounts step down a size instead of running out of the card. */
+function valueSize(value: React.ReactNode) {
+  const length = typeof value === "string" ? value.length : String(value).length;
+  if (length > 16) return "text-[22px] leading-7";
+  if (length > 12) return "text-h2";
+  return "text-h1";
+}
+
+function KpiCard({ label, value, hint, href, icon: Icon, tone = "default", fill, featured }: Kpi) {
   return (
     <Link
       href={href}
       className={cn(
-        "group rounded-xl focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50",
+        "group min-w-0 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring focus-visible:ring-offset-2",
         featured && "col-span-2 lg:col-span-1",
       )}
     >
-      <Card className="h-full gap-3 p-4 transition-colors group-hover:border-primary/40 sm:p-5">
+      <Card
+        className={cn(
+          "h-full min-w-0 gap-2 p-5 transition-colors",
+          fill === "accent" && "border-accent-solid bg-accent-solid text-on-accent group-hover:bg-accent-pressed",
+          fill === "danger" && "border-danger bg-danger text-on-danger group-hover:bg-danger-pressed",
+          !fill && "group-hover:border-line-strong",
+        )}
+      >
         <div className="flex items-center justify-between gap-2">
-          <p className="text-sm text-muted-foreground">{label}</p>
+          <p className={cn("text-small", fill ? "font-semibold" : "text-fg-muted")}>{label}</p>
           <Icon
-            className={cn("size-4 shrink-0", tone === "danger" ? "text-destructive" : "text-muted-foreground")}
+            className={cn(
+              "size-5 shrink-0",
+              fill ? undefined : tone === "danger" ? "text-danger" : "text-fg-muted",
+            )}
             aria-hidden="true"
           />
         </div>
         <p
           className={cn(
-            "font-display font-semibold tracking-tight tabular-nums",
-            featured ? "text-2xl sm:text-3xl" : "text-xl sm:text-2xl",
-            tone === "danger" && "text-destructive",
+            "font-money font-bold tracking-[-0.01em] whitespace-nowrap tabular-nums",
+            valueSize(value),
+            tone === "danger" && !fill && "text-danger-fg",
           )}
         >
           {value}
         </p>
-        <p className="text-xs text-muted-foreground">{hint}</p>
+        <p className={cn("text-small", !fill && "text-fg-muted")}>{hint}</p>
       </Card>
     </Link>
   );
@@ -60,7 +81,7 @@ export function StatsCards({ stats, isLoading }: StatsCardsProps) {
     return (
       <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3" aria-busy="true">
         {Array.from({ length: 6 }, (_, i) => (
-          <Skeleton key={i} className={cn("h-28 rounded-xl", i === 0 && "col-span-2 lg:col-span-1")} />
+          <Skeleton key={i} className={cn("h-[124px] rounded-lg", i === 0 && "col-span-2 lg:col-span-1")} />
         ))}
       </div>
     );
@@ -75,6 +96,7 @@ export function StatsCards({ stats, isLoading }: StatsCardsProps) {
       hint: "From paid invoices",
       href: "/dashboard/invoices",
       icon: Wallet,
+      fill: "accent",
       featured: true,
     },
     {
@@ -112,6 +134,7 @@ export function StatsCards({ stats, isLoading }: StatsCardsProps) {
       hint: `${stats.monthlyExpenseCount ?? 0} recorded`,
       href: "/dashboard/expenses",
       icon: Receipt,
+      fill: "danger",
     },
   ];
 
