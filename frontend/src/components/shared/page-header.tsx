@@ -17,10 +17,10 @@ export function PageHeader({ title, description, actions, back, className }: Pag
       {back}
       <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
         <div className="min-w-0 space-y-1">
-          <h1 className="font-display text-2xl font-semibold tracking-tight text-balance sm:text-3xl">
+          <h1 className="text-h1 text-balance">
             {title}
           </h1>
-          {description && <p className="text-sm text-muted-foreground sm:text-base">{description}</p>}
+          {description && <p className="text-body text-fg-muted">{description}</p>}
         </div>
         {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
       </div>

@@ -13,13 +13,13 @@ interface EmptyStateProps {
 /** Shared empty / no-results state: what's missing and what to do next. */
 export function EmptyState({ icon: Icon, title, description, action, className }: EmptyStateProps) {
   return (
-    <div className={cn("flex flex-col items-center justify-center px-4 py-12 text-center", className)}>
-      <div className="mb-4 rounded-full bg-accent p-4">
-        <Icon className="size-8 text-accent-foreground" aria-hidden="true" />
+    <div className={cn("flex flex-col items-center justify-center gap-3 px-4 py-12 text-center", className)}>
+      <div className="flex size-16 items-center justify-center rounded-full bg-accent-soft text-accent-fg">
+        <Icon className="size-8" aria-hidden="true" />
       </div>
-      <h2 className="font-display text-lg font-semibold">{title}</h2>
-      {description && <p className="mt-1 max-w-sm text-sm text-muted-foreground">{description}</p>}
-      {action && <div className="mt-6">{action}</div>}
+      <h2 className="text-h2">{title}</h2>
+      {description && <p className="max-w-sm text-body text-fg-muted">{description}</p>}
+      {action && <div className="mt-3">{action}</div>}
     </div>
   );
 }

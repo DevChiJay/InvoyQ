@@ -17,8 +17,8 @@ export function IconBadge({
   size = 40,
 }: IconBadgeProps) {
   const { colors } = useTheme();
-  const bgColor = backgroundColor || colors.primaryLight + '20';
-  const color = iconColor || colors.primary;
+  const bgColor = backgroundColor || colors.accentSoft;
+  const color = iconColor || colors.accentFg;
 
   return (
     <View

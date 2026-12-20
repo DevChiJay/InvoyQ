@@ -1,6 +1,6 @@
 import { View, StyleSheet, StyleProp, ViewStyle } from 'react-native';
 import { useTheme } from '@/hooks/useTheme';
-import { BorderRadius, Shadows, Spacing } from '@/constants/colors';
+import { radius, shadows, space } from '@/constants/theme';
 
 interface CardProps {
   children: React.ReactNode;
@@ -8,20 +8,21 @@ interface CardProps {
   style?: StyleProp<ViewStyle>;
 }
 
+/**
+ * v1.4 card: surface, 14px radius, 16px padding. Elevated cards carry a line border as well as
+ * shadow-1, so they hold up in bright sunlight (and on dark, where shadows vanish).
+ */
 export function Card({ children, variant = 'elevated', style }: CardProps) {
   const { colors, isDark } = useTheme();
+  const shadow = isDark ? shadows.dark.shadow1 : shadows.light.shadow1;
 
   return (
     <View
       style={[
         styles.card,
         { backgroundColor: colors.surface },
-        variant === 'elevated' && Shadows.md,
-        // Drop shadows are invisible on dark surfaces, so a hairline border
-        // carries the separation instead.
-        variant === 'elevated' &&
-          isDark && { borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
-        variant === 'outlined' && { borderWidth: 1, borderColor: colors.border },
+        variant !== 'flat' && { borderWidth: 1, borderColor: colors.line },
+        variant === 'elevated' && shadow,
         style,
       ]}
     >
@@ -32,7 +33,7 @@ export function Card({ children, variant = 'elevated', style }: CardProps) {
 
 const styles = StyleSheet.create({
   card: {
-    borderRadius: BorderRadius.lg,
-    padding: Spacing.md,
+    borderRadius: radius.lg,
+    padding: space['4'],
   },
 });

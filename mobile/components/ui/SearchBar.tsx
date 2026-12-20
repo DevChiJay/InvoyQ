@@ -7,7 +7,8 @@ import {
 import { TextInput } from '@/components/ui/Text';
 import { Icon } from "@/components/ui/Icon";
 import { useTheme } from '@/hooks/useTheme';
-import { BorderRadius, HIT_SLOP } from '@/constants/colors';
+import { HIT_SLOP } from '@/constants/colors';
+import { radius, space, type } from '@/constants/theme';
 
 interface SearchBarProps {
   value: string;
@@ -34,15 +35,15 @@ export function SearchBar({
       style={[
         styles.container,
         {
-          backgroundColor: colors.inputBackground,
-          borderColor: colors.border,
+          backgroundColor: colors.surface,
+          borderColor: colors.lineStrong,
         },
       ]}
     >
       <Icon
         name="search-outline"
         size={20}
-        color={colors.textSecondary}
+        color={colors.fgMuted}
         style={styles.searchIcon}
         accessibilityElementsHidden
         importantForAccessibility="no"
@@ -51,9 +52,9 @@ export function SearchBar({
         value={value}
         onChangeText={onChangeText}
         placeholder={placeholder}
-        placeholderTextColor={colors.textTertiary}
+        placeholderTextColor={colors.fgSubtle}
         accessibilityLabel={placeholder.replace(/\.\.\.$/, '')}
-        style={[styles.input, { color: colors.text }]}
+        style={[styles.input, { color: colors.fg }]}
         returnKeyType="search"
         autoCorrect={false}
         autoCapitalize="none"
@@ -66,31 +67,32 @@ export function SearchBar({
           accessibilityRole="button"
           accessibilityLabel="Clear search"
         >
-          <Icon name="close-circle" size={20} color={colors.textSecondary} />
+          <Icon name="close-circle" size={20} color={colors.fgMuted} />
         </TouchableOpacity>
       )}
     </View>
   );
 }
 
+// v1.4: 56px search field (list screens), 10px radius, strong line border.
 const styles = StyleSheet.create({
   container: {
     flexDirection: 'row',
     alignItems: 'center',
-    minHeight: 48,
+    minHeight: 56,
     borderWidth: 1,
-    borderRadius: BorderRadius.md,
-    paddingHorizontal: 12,
+    borderRadius: radius.md,
+    paddingHorizontal: space['4'],
   },
   searchIcon: {
-    marginRight: 8,
+    marginRight: space['3'],
   },
   input: {
+    ...type.body,
     flex: 1,
-    fontSize: 16,
-    paddingVertical: 8,
+    paddingVertical: space['2'],
   },
   clearButton: {
-    padding: 4,
+    padding: space['1'],
   },
 });

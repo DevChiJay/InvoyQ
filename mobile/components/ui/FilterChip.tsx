@@ -7,8 +7,7 @@ import {
 import { Text } from '@/components/ui/Text';
 import { Icon, type IconName } from "@/components/ui/Icon";
 import { useTheme } from '@/hooks/useTheme';
-import { BorderRadius } from '@/constants/colors';
-import { Typography } from '@/constants/typography';
+import { radius, space, type } from '@/constants/theme';
 
 interface FilterChipProps {
   label: string;
@@ -20,19 +19,20 @@ interface FilterChipProps {
 
 export function FilterChip({ label, selected, onPress, icon, count }: FilterChipProps) {
   const { colors } = useTheme();
-  const contentColor = selected ? colors.onPrimary : colors.text;
+  const contentColor = selected ? colors.onAccent : colors.fg;
 
   return (
     <TouchableOpacity
       style={[
         styles.chip,
         {
-          backgroundColor: selected ? colors.primary : colors.surface,
-          borderColor: selected ? colors.primary : colors.border,
+          backgroundColor: selected ? colors.accent : colors.surface,
+          borderColor: selected ? colors.accent : colors.lineStrong,
         },
       ]}
       onPress={onPress}
       activeOpacity={0.7}
+      // 40px pill, 48pt tap height.
       hitSlop={{ top: 4, bottom: 4, left: 0, right: 0 }}
       accessibilityRole="button"
       accessibilityLabel={count !== undefined ? `${label}, ${count}` : label}
@@ -49,14 +49,14 @@ export function FilterChip({ label, selected, onPress, icon, count }: FilterChip
           style={[
             styles.countBadge,
             {
-              backgroundColor: selected ? 'rgba(255,255,255,0.25)' : colors.primarySoft,
+              backgroundColor: selected ? 'rgba(255,255,255,0.25)' : colors.accentSoft,
             },
           ]}
         >
           <Text
             style={[
               styles.countText,
-              { color: selected ? colors.onPrimary : colors.primaryText },
+              { color: selected ? colors.onAccent : colors.accentFg },
             ]}
             maxFontSizeMultiplier={1.3}
           >
@@ -73,29 +73,27 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     minHeight: 40,
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: BorderRadius.xl,
+    paddingHorizontal: space['4'],
+    borderRadius: radius.full,
     borderWidth: 1,
-    marginRight: 8,
+    marginRight: space['2'],
   },
   icon: {
-    marginRight: 4,
+    marginRight: space['2'],
   },
   label: {
-    fontSize: Typography.sizes.sm,
-    fontWeight: Typography.weights.medium,
+    ...type.label,
   },
   countBadge: {
-    marginLeft: 6,
+    marginLeft: space['2'],
     paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 10,
+    paddingVertical: 1,
+    borderRadius: radius.full,
     minWidth: 20,
     alignItems: 'center',
   },
   countText: {
-    fontSize: Typography.sizes.xs,
-    fontWeight: Typography.weights.semibold,
+    ...type.caption,
+    fontFamily: type.label.fontFamily,
   },
 });

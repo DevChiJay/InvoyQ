@@ -193,14 +193,14 @@ const styles = StyleSheet.create({
   menuButton: {
     width: MIN_TOUCH_TARGET,
     height: MIN_TOUCH_TARGET,
-    borderRadius: BorderRadius.md,
+    borderRadius: BorderRadius.lg,
     justifyContent: 'center',
     alignItems: 'center',
     marginLeft: Spacing.sm,
   },
   overlay: {
     flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.5)',
+    backgroundColor: 'rgba(17, 23, 34, 0.48)',
     justifyContent: 'flex-start',
     alignItems: 'flex-start',
   },
@@ -251,7 +251,7 @@ const styles = StyleSheet.create({
   settingsIcon: {
     width: MIN_TOUCH_TARGET,
     height: MIN_TOUCH_TARGET,
-    borderRadius: BorderRadius.md,
+    borderRadius: BorderRadius.lg,
     justifyContent: 'center',
     alignItems: 'center',
     marginLeft: Spacing.sm,

@@ -48,9 +48,9 @@ function NavList({
   const pathname = usePathname();
 
   return (
-    <nav aria-label="Main" className="flex flex-1 flex-col gap-6">
+    <nav aria-label="Main" className="flex flex-1 flex-col gap-4">
       {primaryAction && (
-        <Button asChild className="h-10 w-full justify-start gap-2">
+        <Button asChild variant="ai" className="w-full justify-start">
           <Link href={primaryAction.href}>
             <primaryAction.icon aria-hidden="true" />
             {primaryAction.name}
@@ -59,9 +59,9 @@ function NavList({
       )}
 
       {navigation.map((section, i) => (
-        <div key={section.title ?? i} className="space-y-1">
+        <div key={section.title ?? i}>
           {section.title && (
-            <p className="px-3 pb-1 text-xs font-medium text-muted-foreground">{section.title}</p>
+            <p className="px-3 pb-1 text-caption text-fg-muted">{section.title}</p>
           )}
           <ul role="list" className="space-y-0.5">
             {section.items.map((item) => {
@@ -72,15 +72,15 @@ function NavList({
                     href={item.href}
                     aria-current={active ? "page" : undefined}
                     className={cn(
-                      "flex min-h-10 items-center gap-3 rounded-lg px-3 text-sm font-medium transition-colors",
-                      "focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50",
+                      "flex min-h-10 items-center gap-3 rounded-md px-3 text-[15px] leading-5 transition-colors",
+                      "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring",
                       active
-                        ? "bg-sidebar-accent text-sidebar-accent-foreground"
-                        : "text-sidebar-foreground/80 hover:bg-muted hover:text-sidebar-foreground",
+                        ? "bg-accent-soft font-semibold text-accent-fg"
+                        : "font-medium text-fg hover:bg-surface-sunken",
                     )}
                   >
                     <item.icon
-                      className={cn("size-4 shrink-0", active ? "text-primary" : "text-muted-foreground")}
+                      className={cn("size-4 shrink-0", active ? "text-accent-fg" : "text-fg-muted")}
                       aria-hidden="true"
                     />
                     {item.name}
@@ -92,18 +92,18 @@ function NavList({
         </div>
       ))}
 
-      <div className="mt-auto space-y-3 border-t pt-4 lg:sticky lg:bottom-0 lg:bg-sidebar">
+      <div className="mt-auto space-y-3 pt-4 lg:sticky lg:bottom-0 lg:bg-sidebar">
         {showUsage && <UsageMeter />}
         {footerLink && (
           <Link
             href={footerLink.href}
-            className="flex min-h-10 items-center gap-3 rounded-lg px-3 text-sm font-medium text-sidebar-foreground/80 hover:bg-muted"
+            className="flex min-h-10 items-center gap-3 rounded-md px-3 text-[15px] font-medium text-fg hover:bg-surface-sunken"
           >
             <footerLink.icon className="size-4 text-muted-foreground" aria-hidden="true" />
             {footerLink.name}
           </Link>
         )}
-        <p className="px-3 text-xs text-muted-foreground">
+        <p className="px-3 text-caption text-fg-muted">
           Get the app:{" "}
           <a href={PLAY_STORE_URL} target="_blank" rel="noopener noreferrer" className="font-medium text-foreground hover:underline">
             Android
@@ -123,7 +123,7 @@ function ShellLogo({ homeHref, badge }: { homeHref: string; badge?: string }) {
     <div className="flex items-center gap-2">
       <Logo href={homeHref} height={36} priority />
       {badge && (
-        <span className="rounded-md bg-accent px-2 py-0.5 text-xs font-semibold text-accent-foreground">{badge}</span>
+        <span className="rounded-sm bg-accent-soft px-2 py-0.5 text-caption font-semibold text-accent-fg">{badge}</span>
       )}
     </div>
   );
@@ -179,7 +179,7 @@ export default function AppShell({
     <ErrorBoundary>
       <TooltipProvider delayDuration={200}>
       <div className="min-h-screen bg-background">
-        <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 flex-col border-r bg-sidebar px-4 pb-4 lg:flex">
+        <aside className="fixed inset-y-0 left-0 z-30 hidden w-[248px] flex-col border-r border-line bg-sidebar px-4 pb-4 lg:flex">
           <div className="flex h-16 shrink-0 items-center px-1">
             <ShellLogo homeHref={homeHref} badge={badge} />
           </div>
@@ -201,8 +201,8 @@ export default function AppShell({
           </SheetContent>
         </Sheet>
 
-        <div className="lg:pl-64">
-          <header className="sticky top-0 z-20 flex h-16 items-center gap-3 border-b bg-card px-4 sm:px-6">
+        <div className="lg:pl-[248px]">
+          <header className="sticky top-0 z-20 flex h-16 items-center gap-3 border-b border-line bg-surface px-4 sm:px-6 lg:px-8">
             <Button
               variant="ghost"
               size="icon"

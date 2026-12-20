@@ -1,6 +1,6 @@
 import React from 'react';
 import {
-  TouchableOpacity,
+  Pressable,
   StyleSheet,
   ActivityIndicator,
   StyleProp,
@@ -8,8 +8,7 @@ import {
 } from 'react-native';
 import { Text } from '@/components/ui/Text';
 import { useTheme } from '@/hooks/useTheme';
-import { BorderRadius, MIN_TOUCH_TARGET, Spacing } from '@/constants/colors';
-import { Typography } from '@/constants/typography';
+import { radius, size as sizes, space, type } from '@/constants/theme';
 
 interface ButtonProps {
   title: string;
@@ -26,6 +25,11 @@ interface ButtonProps {
   leftIcon?: React.ReactNode;
 }
 
+/**
+ * v1.4 button. primary: accent fill. outline: 1.5px accent border on surface (secondary actions
+ * such as Cancel or Extract with AI). secondary: surface with the strong line border. ghost: text.
+ * Heights: 48 (sm, md) or 56 (lg, full-width footer actions); never below the 48pt tap target.
+ */
 export function Button({
   title,
   onPress,
@@ -42,74 +46,66 @@ export function Button({
   const icon = iconProp ?? leftIcon;
   const isDisabled = disabled || loading;
 
-  const getVariantStyle = () => {
+  const variantStyle = (pressed: boolean): ViewStyle => {
+    if (isDisabled && variant === 'primary') {
+      return { backgroundColor: colors.surfaceSunken, borderColor: colors.surfaceSunken };
+    }
     switch (variant) {
       case 'primary':
         return {
-          backgroundColor: colors.primary,
-          borderColor: colors.primary,
+          backgroundColor: pressed ? colors.accentPressed : colors.accent,
+          borderColor: pressed ? colors.accentPressed : colors.accent,
         };
       case 'secondary':
         return {
-          backgroundColor: colors.surface,
-          borderColor: colors.border,
+          backgroundColor: pressed ? colors.surfaceSunken : colors.surface,
+          borderColor: colors.lineStrong,
         };
       case 'outline':
         return {
-          backgroundColor: 'transparent',
-          borderColor: colors.primaryText,
+          backgroundColor: pressed ? colors.accentSoft : colors.surface,
+          borderColor: colors.accent,
+          borderWidth: 1.5,
         };
       case 'ghost':
         return {
-          backgroundColor: 'transparent',
+          backgroundColor: pressed ? colors.accentSoft : 'transparent',
           borderColor: 'transparent',
         };
     }
   };
 
-  const getTextColor = () => {
-    if (variant === 'primary') return colors.onPrimary;
-    if (variant === 'outline' || variant === 'ghost') return colors.primaryText;
-    return colors.text;
-  };
+  const textColor = (() => {
+    if (isDisabled && variant === 'primary') return colors.fgDisabled;
+    if (variant === 'primary') return colors.onAccent;
+    if (variant === 'outline' || variant === 'ghost') return colors.accentFg;
+    return colors.fg;
+  })();
 
-  const getSizeStyle = () => {
-    switch (size) {
-      case 'sm':
-        return {
-          paddingVertical: Spacing.sm,
-          paddingHorizontal: Spacing.md,
-          minHeight: MIN_TOUCH_TARGET,
-        };
-      case 'lg':
-        return { paddingVertical: Spacing.lg, paddingHorizontal: Spacing.xl };
-      default:
-        return { paddingVertical: Spacing.md, paddingHorizontal: Spacing.lg };
-    }
-  };
+  const height = size === 'lg' ? sizes.controlLg : sizes.controlMd;
 
   return (
-    <TouchableOpacity
+    <Pressable
       onPress={onPress}
       disabled={isDisabled}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel ?? title}
       accessibilityState={{ disabled: isDisabled, busy: loading }}
-      style={[
+      style={({ pressed }) => [
         styles.button,
-        getVariantStyle(),
-        getSizeStyle(),
-        isDisabled && styles.disabled,
+        { minHeight: height, paddingHorizontal: size === 'sm' ? space['4'] : space['5'] },
+        variantStyle(pressed),
+        isDisabled && variant !== 'primary' && styles.disabled,
         style,
       ]}
     >
       {loading ? (
-        <ActivityIndicator color={getTextColor()} />
+        <ActivityIndicator color={textColor} />
       ) : (
         <>
           {icon}
           <Text
-            style={[styles.text, { color: getTextColor() }, icon ? styles.textWithIcon : null]}
+            style={[styles.text, { color: textColor }, icon ? styles.textWithIcon : null]}
             maxFontSizeMultiplier={1.4}
             numberOfLines={2}
           >
@@ -117,26 +113,25 @@ export function Button({
           </Text>
         </>
       )}
-    </TouchableOpacity>
+    </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
   button: {
-    borderRadius: BorderRadius.md,
+    borderRadius: radius.md,
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
     flexDirection: 'row',
-    minHeight: MIN_TOUCH_TARGET,
+    paddingVertical: space['2'],
   },
   text: {
-    fontSize: Typography.sizes.md,
-    fontWeight: Typography.weights.semibold,
+    ...type.label,
     textAlign: 'center',
   },
   textWithIcon: {
-    marginLeft: Spacing.sm,
+    marginLeft: space['2'],
   },
   disabled: {
     opacity: 0.5,

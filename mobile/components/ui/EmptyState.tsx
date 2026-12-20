@@ -7,6 +7,7 @@ import { Text } from '@/components/ui/Text';
 import { Icon, type IconName } from "@/components/ui/Icon";
 import { useTheme } from '@/hooks/useTheme';
 import { Button } from './Button';
+import { space, type } from '@/constants/theme';
 
 interface EmptyStateProps {
   icon: IconName;
@@ -30,19 +31,19 @@ export function EmptyState({
 
   return (
     <View style={styles.container}>
-      <View style={[styles.iconContainer, { backgroundColor: colors.primarySoft }]}>
-        <Icon name={icon} size={48} color={colors.primaryText} />
+      <View style={[styles.iconContainer, { backgroundColor: colors.accentSoft }]}>
+        <Icon name={icon} size={32} color={colors.accentFg} />
       </View>
       {title && (
         <Text
-          style={[styles.title, { color: colors.text }]}
+          style={[styles.title, { color: colors.fg }]}
           accessibilityRole="header"
         >
           {title}
         </Text>
       )}
       {(message ?? description) && (
-        <Text style={[styles.message, { color: colors.textSecondary }]}>
+        <Text style={[styles.message, { color: colors.fgMuted }]}>
           {message ?? description}
         </Text>
       )}
@@ -58,34 +59,34 @@ export function EmptyState({
   );
 }
 
+// v1.4: 64px accent-soft circle, h2 title, muted body, 12px rhythm.
 const styles = StyleSheet.create({
   container: {
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
-    padding: 32,
+    paddingVertical: space['12'],
+    paddingHorizontal: space['4'],
+    gap: space['3'],
   },
   iconContainer: {
-    width: 96,
-    height: 96,
-    borderRadius: 48,
+    width: 64,
+    height: 64,
+    borderRadius: 32,
     justifyContent: 'center',
     alignItems: 'center',
-    marginBottom: 16,
   },
   title: {
-    fontSize: 20,
-    fontWeight: '600',
-    marginBottom: 8,
+    ...type.h2,
     textAlign: 'center',
   },
   message: {
-    fontSize: 16,
+    ...type.body,
     textAlign: 'center',
-    marginBottom: 24,
-    lineHeight: 22,
+    maxWidth: 320,
   },
   button: {
     minWidth: 150,
+    marginTop: space['3'],
   },
 });

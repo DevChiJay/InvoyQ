@@ -17,6 +17,8 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useDebounce } from "@/hooks/useDebounce";
 import { SearchBar } from "./SearchBar";
 import { HIT_SLOP } from "@/constants/colors";
+import { radius, shadows, space, type } from "@/constants/theme";
+import { fieldToneStyle, type FieldTone } from "./fieldTone";
 
 export interface SelectOption {
   label: string;
@@ -36,6 +38,8 @@ interface SelectProps {
   onSearchChange?: (query: string) => void;
   /** Show a loading indicator in the options list (e.g. while fetching server-side results) */
   loading?: boolean;
+  /** AI-filled or "check this" styling (see fieldTone.ts). */
+  tone?: FieldTone;
 }
 
 export function Select({
@@ -48,6 +52,7 @@ export function Select({
   searchPlaceholder = "Search...",
   onSearchChange,
   loading = false,
+  tone,
 }: SelectProps) {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
@@ -83,13 +88,7 @@ export function Select({
   return (
     <>
       <TouchableOpacity
-        style={[
-          styles.select,
-          {
-            backgroundColor: colors.surface,
-            borderColor: error ? colors.error : colors.border,
-          },
-        ]}
+        style={[styles.select, fieldToneStyle(colors, { tone, error })]}
         onPress={() => setModalVisible(true)}
         accessibilityRole="button"
         accessibilityLabel={`${placeholder || "Select an option"}${selectedOption ? `, ${selectedOption.label}` : ""}`}
@@ -108,14 +107,14 @@ export function Select({
             style={[
               styles.selectText,
               {
-                color: selectedOption ? colors.text : colors.textSecondary,
+                color: selectedOption ? colors.fg : colors.fgSubtle,
               },
             ]}
           >
             {selectedOption?.label || placeholder || "Select an option"}
           </Text>
         </View>
-        <Icon name="chevron-down" size={20} color={colors.textSecondary} />
+        <Icon name="chevron-down" size={20} color={colors.fgMuted} />
       </TouchableOpacity>
 
       <Modal
@@ -132,6 +131,7 @@ export function Select({
             style={[
               styles.modalContent,
               { backgroundColor: colors.surface, paddingBottom: insets.bottom },
+              shadows.light.shadow3,
             ]}
           >
             <View
@@ -232,10 +232,10 @@ export function Select({
 const styles = StyleSheet.create({
   select: {
     minHeight: 48,
-    paddingVertical: 8,
-    borderWidth: 1,
-    borderRadius: 12,
-    paddingHorizontal: 16,
+    paddingVertical: space['2'],
+    borderRadius: radius.md,
+    paddingLeft: space['4'],
+    paddingRight: space['3'],
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
@@ -246,7 +246,7 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   selectText: {
-    fontSize: 16,
+    ...type.body,
     flexShrink: 1,
   },
   icon: {
@@ -254,12 +254,13 @@ const styles = StyleSheet.create({
   },
   modalOverlay: {
     flex: 1,
-    backgroundColor: "rgba(0, 0, 0, 0.5)",
+    // Scrim: the overlay token (light value; the sheet reads fine over it in dark too).
+    backgroundColor: "rgba(17, 23, 34, 0.48)",
     justifyContent: "flex-end",
   },
   modalContent: {
-    borderTopLeftRadius: 16,
-    borderTopRightRadius: 16,
+    borderTopLeftRadius: radius.xl,
+    borderTopRightRadius: radius.xl,
     maxHeight: "80%",
     minHeight: 200,
   },
@@ -271,8 +272,7 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
   },
   modalTitle: {
-    fontSize: 18,
-    fontWeight: "600",
+    ...type.h2,
   },
   searchContainer: {
     paddingHorizontal: 16,
@@ -284,13 +284,14 @@ const styles = StyleSheet.create({
   option: {
     flexDirection: "row",
     alignItems: "center",
-    padding: 16,
-    borderRadius: 8,
-    marginHorizontal: 8,
+    minHeight: 48,
+    padding: space['3'],
+    borderRadius: radius.md,
+    marginHorizontal: space['2'],
     marginVertical: 2,
   },
   optionText: {
-    fontSize: 16,
+    ...type.body,
     flex: 1,
   },
 });
