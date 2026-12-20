@@ -12,6 +12,7 @@ import { Text } from "@/components/ui/Text";
 import { Stack, router } from "expo-router";
 import { useTabBarInset } from "@/hooks/useTabBarInset";
 import * as Updates from "expo-updates";
+import Constants from "expo-constants";
 import { useEffect, useState } from "react";
 import { useAuth } from "@/hooks/useAuth";
 import { useTheme } from "@/hooks/useTheme";
@@ -25,6 +26,10 @@ import { ProBadge } from "@/components/ui/ProBadge";
 import { isProActive } from "@/utils/plan";
 import { useNotificationSettings } from "@/hooks/useNotificationSettings";
 import { getStoreReviewUrl, openStoreReviewPage } from "@/services/review";
+
+
+// From app.config.ts `version`, so the footer always matches the build.
+const APP_VERSION = Constants.expoConfig?.version ?? "";
 
 export default function SettingsScreen() {
   const { user, logout } = useAuth();
@@ -306,7 +311,7 @@ export default function SettingsScreen() {
       </Card>
 
       <Text style={[styles.version, { color: colors.textTertiary }]}>
-        Version 1.1.1
+        Version {APP_VERSION}
       </Text>
     </ScrollView>
   );

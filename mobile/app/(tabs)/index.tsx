@@ -198,7 +198,7 @@ export default function DashboardScreen() {
             </Text>
             <View style={styles.nameRow}>
               <Text style={[styles.userName, { color: colors.fg }]}>
-                {user?.full_name || "User"}!
+                {user?.full_name || "User"}
               </Text>
               {isProActive(user) && <ProBadge />}
             </View>
