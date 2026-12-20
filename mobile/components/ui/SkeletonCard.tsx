@@ -2,6 +2,7 @@ import React from 'react';
 import { View, StyleSheet, Animated, AccessibilityInfo, StyleProp, ViewStyle } from 'react-native';
 import { useTheme } from '@/hooks/useTheme';
 import { Spacing } from '@/constants/colors';
+import { radius } from '@/constants/theme';
 import { useEffect, useRef } from 'react';
 
 interface SkeletonCardProps {
@@ -45,7 +46,7 @@ export function SkeletonCard({ height = 120, marginBottom = Spacing.md, style }:
 
   const opacity = shimmerAnim.interpolate({
     inputRange: [0, 1],
-    outputRange: [0.3, 0.7],
+    outputRange: [0.55, 1],
   });
 
   return (
@@ -55,16 +56,18 @@ export function SkeletonCard({ height = 120, marginBottom = Spacing.md, style }:
         {
           height,
           marginBottom,
-          backgroundColor: colors.border,
+          // v1.4: a surface card with sunken placeholder bars.
+          backgroundColor: colors.surface,
+          borderColor: colors.line,
           opacity,
         },
         style,
       ]}
     >
       <View style={styles.content}>
-        <View style={[styles.line, styles.lineShort, { backgroundColor: colors.surface }]} />
-        <View style={[styles.line, styles.lineMedium, { backgroundColor: colors.surface }]} />
-        <View style={[styles.line, styles.lineLong, { backgroundColor: colors.surface }]} />
+        <View style={[styles.line, styles.lineShort, { backgroundColor: colors.surfaceSunken }]} />
+        <View style={[styles.line, styles.lineMedium, { backgroundColor: colors.surfaceSunken }]} />
+        <View style={[styles.line, styles.lineLong, { backgroundColor: colors.surfaceSunken }]} />
       </View>
     </Animated.View>
   );
@@ -89,7 +92,8 @@ const styles = StyleSheet.create({
     padding: Spacing.md,
   },
   skeleton: {
-    borderRadius: 12,
+    borderRadius: radius.lg,
+    borderWidth: 1,
     padding: Spacing.md,
     overflow: 'hidden',
   },
@@ -97,8 +101,8 @@ const styles = StyleSheet.create({
     gap: Spacing.sm,
   },
   line: {
-    height: 12,
-    borderRadius: 6,
+    height: 14,
+    borderRadius: radius.sm,
   },
   lineShort: {
     width: '40%',

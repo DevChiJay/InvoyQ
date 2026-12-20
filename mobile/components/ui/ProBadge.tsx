@@ -1,4 +1,8 @@
-import { View, Text, StyleSheet } from "react-native";
+import {
+  View,
+  StyleSheet,
+} from "react-native";
+import { Text } from "@/components/ui/Text";
 import { useTheme } from "@/hooks/useTheme";
 import { BorderRadius, Spacing } from "@/constants/colors";
 import { Typography } from "@/constants/typography";

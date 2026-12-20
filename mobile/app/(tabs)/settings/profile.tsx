@@ -1,4 +1,15 @@
-import { View, Text, StyleSheet, ScrollView, KeyboardAvoidingView, Platform, TouchableOpacity, Alert, ActivityIndicator, Image } from 'react-native';
+import {
+  View,
+  StyleSheet,
+  ScrollView,
+  KeyboardAvoidingView,
+  Platform,
+  TouchableOpacity,
+  Alert,
+  ActivityIndicator,
+  Image,
+} from 'react-native';
+import { Text } from '@/components/ui/Text';
 import { useState } from 'react';
 import { Stack, router } from 'expo-router';
 import { useTheme } from '@/hooks/useTheme';
@@ -10,7 +21,7 @@ import { Input } from '@/components/ui/Input';
 import { Button } from '@/components/ui/Button';
 import { Spacing, BorderRadius } from '@/constants/colors';
 import { Typography } from '@/constants/typography';
-import { Ionicons } from '@expo/vector-icons';
+import { Icon } from "@/components/ui/Icon";
 import { userApi } from '@/services/api/user';
 import * as ImagePicker from 'expo-image-picker';
 import { useKeyboardOffset } from '@/hooks/useKeyboardOffset';
@@ -139,7 +150,7 @@ export default function ProfileEditScreen() {
               {uploadingAvatar ? (
                 <ActivityIndicator size="small" color="#FFFFFF" />
               ) : (
-                <Ionicons name="camera" size={20} color="#FFFFFF" />
+                <Icon name="camera" size={20} color="#FFFFFF" />
               )}
             </TouchableOpacity>
           </View>
@@ -190,7 +201,7 @@ export default function ProfileEditScreen() {
         <Card style={styles.section}>
           <TouchableOpacity style={styles.settingItem} onPress={handleChangePassword}>
             <View style={[styles.iconContainer, { backgroundColor: colors.primaryLight + '20' }]}>
-              <Ionicons name="key-outline" size={20} color={colors.primaryText} />
+              <Icon name="key-outline" size={20} color={colors.primaryText} />
             </View>
             <View style={styles.settingInfo}>
               <Text style={[styles.settingTitle, { color: colors.text }]}>
@@ -200,7 +211,7 @@ export default function ProfileEditScreen() {
                 Update your password
               </Text>
             </View>
-            <Ionicons name="chevron-forward" size={20} color={colors.textTertiary} />
+            <Icon name="chevron-forward" size={20} color={colors.textTertiary} />
           </TouchableOpacity>
         </Card>
 

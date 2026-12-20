@@ -1,8 +1,6 @@
 import { useState, useEffect } from 'react';
 import {
   View,
-  Text,
-  TextInput,
   TouchableOpacity,
   StyleSheet,
   KeyboardAvoidingView,
@@ -10,13 +8,14 @@ import {
   ScrollView,
   Alert,
 } from 'react-native';
+import { Text, TextInput } from '@/components/ui/Text';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useTheme } from '@/hooks/useTheme';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { Spacing, BorderRadius } from '@/constants/colors';
 import { Typography } from '@/constants/typography';
-import { Ionicons } from '@expo/vector-icons';
+import { Icon } from "@/components/ui/Icon";
 import { authApi } from '@/services/api/auth';
 import { Logo } from '@/components/ui/Logo';
 
@@ -91,7 +90,7 @@ export default function ResetPasswordScreen() {
         </View>
 
         <View style={styles.header}>
-          <Ionicons name="key-outline" size={48} color={colors.primaryText} />
+          <Icon name="key-outline" size={48} color={colors.primaryText} />
           <Text style={[styles.title, { color: colors.text }]}>Reset Password</Text>
           <Text style={[styles.subtitle, { color: colors.textSecondary }]}>
             Enter your new password below

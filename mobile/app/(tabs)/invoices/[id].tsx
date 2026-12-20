@@ -1,7 +1,17 @@
 import React, { useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, ActivityIndicator, FlatList, Platform, Alert } from 'react-native';
+import {
+  View,
+  StyleSheet,
+  ScrollView,
+  TouchableOpacity,
+  ActivityIndicator,
+  FlatList,
+  Platform,
+  Alert,
+} from 'react-native';
+import { Text } from '@/components/ui/Text';
 import { Stack, router, useLocalSearchParams } from 'expo-router';
-import { Ionicons } from '@expo/vector-icons';
+import { Icon } from "@/components/ui/Icon";
 import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -209,7 +219,7 @@ export default function InvoiceDetailScreen() {
             <TouchableOpacity onPress={handleBack} accessibilityRole="button"
                 accessibilityLabel="Go back"
                 style={styles.headerButton}>
-              <Ionicons name="arrow-back" size={24} color={colors.text} />
+              <Icon name="arrow-back" size={24} color={colors.text} />
             </TouchableOpacity>
           ),
           headerRight: () => (
@@ -221,7 +231,7 @@ export default function InvoiceDetailScreen() {
                 style={styles.headerButton}
                 disabled={isPrinting}
               >
-                <Ionicons 
+                <Icon 
                   name={isPrinting ? "hourglass-outline" : "print-outline"} 
                   size={22} 
                   color={isPrinting ? colors.textSecondary : colors.primaryText} 
@@ -230,12 +240,12 @@ export default function InvoiceDetailScreen() {
               <TouchableOpacity onPress={handleEdit} accessibilityRole="button"
                 accessibilityLabel="Edit invoice"
                 style={styles.headerButton}>
-                <Ionicons name="pencil" size={22} color={colors.primaryText} />
+                <Icon name="pencil" size={22} color={colors.primaryText} />
               </TouchableOpacity>
               <TouchableOpacity onPress={handleDelete} accessibilityRole="button"
                 accessibilityLabel="Delete invoice"
                 style={styles.headerButton}>
-                <Ionicons name="trash-outline" size={22} color={colors.errorText} />
+                <Icon name="trash-outline" size={22} color={colors.errorText} />
               </TouchableOpacity>
             </View>
           ),
@@ -261,24 +271,24 @@ export default function InvoiceDetailScreen() {
           <Card style={styles.card}>
             <Text style={[styles.cardTitle, { color: colors.text }]}>Client</Text>
             <View style={styles.detailRow}>
-              <Ionicons name="person-outline" size={20} color={colors.primaryText} />
+              <Icon name="person-outline" size={20} color={colors.primaryText} />
               <Text style={[styles.detailText, { color: colors.text }]}>{invoice.client.name}</Text>
             </View>
             {invoice.client.email && (
               <View style={styles.detailRow}>
-                <Ionicons name="mail-outline" size={20} color={colors.primaryText} />
+                <Icon name="mail-outline" size={20} color={colors.primaryText} />
                 <Text style={[styles.detailText, { color: colors.text }]}>{invoice.client.email}</Text>
               </View>
             )}
             {invoice.client.phone && (
               <View style={styles.detailRow}>
-                <Ionicons name="call-outline" size={20} color={colors.primaryText} />
+                <Icon name="call-outline" size={20} color={colors.primaryText} />
                 <Text style={[styles.detailText, { color: colors.text }]}>{invoice.client.phone}</Text>
               </View>
             )}
             {invoice.client.address && (
               <View style={styles.detailRow}>
-                <Ionicons name="location-outline" size={20} color={colors.primaryText} />
+                <Icon name="location-outline" size={20} color={colors.primaryText} />
                 <Text style={[styles.detailText, { color: colors.text }]}>{invoice.client.address}</Text>
               </View>
             )}
@@ -397,7 +407,7 @@ export default function InvoiceDetailScreen() {
               style={[styles.actionButton, { backgroundColor: colors.primary }]}
               onPress={handleSend}
             >
-              <Ionicons name="send" size={20} color="#FFFFFF" />
+              <Icon name="send" size={20} color="#FFFFFF" />
               <Text style={styles.actionButtonText}>Send</Text>
             </TouchableOpacity>
           )}
@@ -406,7 +416,7 @@ export default function InvoiceDetailScreen() {
               style={[styles.actionButton, { backgroundColor: colors.success }]}
               onPress={handleMarkAsPaid}
             >
-              <Ionicons name="checkmark-circle" size={20} color="#FFFFFF" />
+              <Icon name="checkmark-circle" size={20} color="#FFFFFF" />
               <Text style={styles.actionButtonText}>Mark as Paid</Text>
             </TouchableOpacity>
           )}

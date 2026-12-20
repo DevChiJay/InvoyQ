@@ -1,9 +1,14 @@
 import React from 'react';
-import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import {
+  View,
+  StyleSheet,
+  TouchableOpacity,
+} from 'react-native';
+import { Text } from '@/components/ui/Text';
+import { Icon } from "@/components/ui/Icon";
 import { useTheme } from '@/hooks/useTheme';
-import { BorderRadius, MIN_TOUCH_TARGET, Spacing } from '@/constants/colors';
-import { Typography } from '@/constants/typography';
+import { MIN_TOUCH_TARGET } from '@/constants/colors';
+import { radius, space, type } from '@/constants/theme';
 
 interface ErrorStateProps {
   title?: string;
@@ -22,22 +27,22 @@ export function ErrorState({
 
   return (
     <View style={styles.container}>
-      <View style={[styles.iconContainer, { backgroundColor: colors.error + '20' }]}>
-        <Ionicons name="alert-circle-outline" size={48} color={colors.errorText} />
+      <View style={[styles.iconContainer, { backgroundColor: colors.dangerSoft }]}>
+        <Icon name="alert-circle-outline" size={32} color={colors.danger} />
       </View>
       
-      <Text style={[styles.title, { color: colors.text }]}>{title}</Text>
-      <Text style={[styles.message, { color: colors.textSecondary }]}>{message}</Text>
+      <Text style={[styles.title, { color: colors.fg }]} accessibilityRole="header">{title}</Text>
+      <Text style={[styles.message, { color: colors.fgMuted }]}>{message}</Text>
 
       {onRetry && (
         <TouchableOpacity
-          style={[styles.retryButton, { backgroundColor: colors.primary }]}
+          style={[styles.retryButton, { backgroundColor: colors.accent }]}
           onPress={onRetry}
           accessibilityRole="button"
           accessibilityLabel={retryLabel}
         >
-          <Ionicons name="refresh-outline" size={20} color={colors.onPrimary} />
-          <Text style={[styles.retryText, { color: colors.onPrimary }]}>{retryLabel}</Text>
+          <Icon name="refresh-outline" size={20} color={colors.onAccent} />
+          <Text style={[styles.retryText, { color: colors.onAccent }]}>{retryLabel}</Text>
         </TouchableOpacity>
       )}
     </View>
@@ -49,39 +54,36 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
-    padding: Spacing.xl,
+    paddingVertical: space['12'],
+    paddingHorizontal: space['4'],
+    gap: space['3'],
   },
   iconContainer: {
-    width: 80,
-    height: 80,
-    borderRadius: 40,
+    width: 64,
+    height: 64,
+    borderRadius: 32,
     justifyContent: 'center',
     alignItems: 'center',
-    marginBottom: Spacing.lg,
   },
   title: {
-    fontSize: Typography.sizes.xl,
-    fontWeight: Typography.weights.bold,
-    marginBottom: Spacing.sm,
+    ...type.h2,
     textAlign: 'center',
   },
   message: {
-    fontSize: Typography.sizes.md,
+    ...type.body,
     textAlign: 'center',
-    marginBottom: Spacing.xl,
-    lineHeight: 22,
+    maxWidth: 320,
   },
   retryButton: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: Spacing.lg,
-    paddingVertical: Spacing.md,
-    borderRadius: BorderRadius.md,
+    marginTop: space['3'],
+    paddingHorizontal: space['5'],
+    borderRadius: radius.md,
     minHeight: MIN_TOUCH_TARGET,
-    gap: Spacing.xs,
+    gap: space['2'],
   },
   retryText: {
-    fontSize: Typography.sizes.md,
-    fontWeight: Typography.weights.semibold,
+    ...type.label,
   },
 });

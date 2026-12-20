@@ -1,11 +1,11 @@
 import {
   View,
-  Text,
   FlatList,
   StyleSheet,
   TouchableOpacity,
   RefreshControl,
 } from "react-native";
+import { Text } from "@/components/ui/Text";
 import { Stack, router } from "expo-router";
 import { useExpenses } from "@/hooks/useExpenses";
 import { useTheme } from "@/hooks/useTheme";
@@ -24,7 +24,7 @@ import { useDebounce } from "@/hooks/useDebounce";
 import { useFilterState } from "@/hooks/useFilterState";
 import { Spacing } from "@/constants/colors";
 import { Typography } from "@/constants/typography";
-import { Ionicons } from "@expo/vector-icons";
+import { Icon, type IconName } from "@/components/ui/Icon";
 import { formatCurrency, formatDate } from "@/utils/formatters";
 import { useState, useMemo, useEffect } from "react";
 
@@ -32,47 +32,47 @@ const categoryFilters = [
   {
     label: "All",
     value: "all",
-    icon: "apps" as keyof typeof Ionicons.glyphMap,
+    icon: "apps" as IconName,
   },
   {
     label: "Food & Dining",
     value: "food-dining",
-    icon: "restaurant" as keyof typeof Ionicons.glyphMap,
+    icon: "restaurant" as IconName,
   },
   {
     label: "Transportation",
     value: "transportation",
-    icon: "car" as keyof typeof Ionicons.glyphMap,
+    icon: "car" as IconName,
   },
   {
     label: "Office",
     value: "office-supplies",
-    icon: "briefcase" as keyof typeof Ionicons.glyphMap,
+    icon: "briefcase" as IconName,
   },
   {
     label: "Utilities",
     value: "utilities",
-    icon: "flash" as keyof typeof Ionicons.glyphMap,
+    icon: "flash" as IconName,
   },
   {
     label: "Rent",
     value: "rent",
-    icon: "home" as keyof typeof Ionicons.glyphMap,
+    icon: "home" as IconName,
   },
   {
     label: "Salaries",
     value: "salaries",
-    icon: "people" as keyof typeof Ionicons.glyphMap,
+    icon: "people" as IconName,
   },
   {
     label: "Marketing",
     value: "marketing",
-    icon: "megaphone" as keyof typeof Ionicons.glyphMap,
+    icon: "megaphone" as IconName,
   },
   {
     label: "Other",
     value: "other",
-    icon: "ellipsis-horizontal" as keyof typeof Ionicons.glyphMap,
+    icon: "ellipsis-horizontal" as IconName,
   },
 ];
 
@@ -149,8 +149,8 @@ export default function ExpensesScreen() {
 
   const getCategoryIcon = (
     category: string,
-  ): keyof typeof Ionicons.glyphMap => {
-    const categoryMap: Record<string, keyof typeof Ionicons.glyphMap> = {
+  ): IconName => {
+    const categoryMap: Record<string, IconName> = {
       "food-dining": "restaurant",
       transportation: "car",
       "office-supplies": "briefcase",
@@ -274,8 +274,8 @@ export default function ExpensesScreen() {
                 <IconBadge
                   icon={getCategoryIcon(item.category)}
                   size={40}
-                  backgroundColor={colors.accentLight + "20"}
-                  iconColor={colors.accent}
+                  backgroundColor={colors.tealLight + "20"}
+                  iconColor={colors.teal}
                 />
                 <View style={styles.expenseInfo}>
                   <Text
@@ -319,7 +319,7 @@ export default function ExpensesScreen() {
                   <Text style={[styles.amount, { color: colors.errorText }]}>
                     {formatCurrency(parseFloat(item.amount), item.currency)}
                   </Text>
-                  <Ionicons
+                  <Icon
                     name="chevron-forward"
                     size={20}
                     color={colors.textSecondary}

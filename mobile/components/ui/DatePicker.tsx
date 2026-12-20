@@ -1,10 +1,17 @@
 import React, { useState } from 'react';
-import { View, Text, TouchableOpacity, Platform, StyleSheet } from 'react-native';
+import {
+  View,
+  TouchableOpacity,
+  Platform,
+  StyleSheet,
+} from 'react-native';
+import { Text } from '@/components/ui/Text';
 import DateTimePicker, { DateTimePickerEvent } from '@react-native-community/datetimepicker';
-import { Ionicons } from '@expo/vector-icons';
+import { Icon } from "@/components/ui/Icon";
 import { useTheme } from '@/hooks/useTheme';
 import { formatDate } from '@/utils/formatters';
 import { BorderRadius, Spacing } from '@/constants/colors';
+import { fieldToneStyle, type FieldTone } from './fieldTone';
 
 interface DatePickerProps {
   value?: Date;
@@ -12,6 +19,8 @@ interface DatePickerProps {
   mode?: 'date' | 'datetime';
   error?: boolean;
   placeholder?: string;
+  /** AI-filled or "check this" styling (see fieldTone.ts). */
+  tone?: FieldTone;
 }
 
 export function DatePicker({
@@ -20,6 +29,7 @@ export function DatePicker({
   mode = 'date',
   error,
   placeholder = 'Select date',
+  tone,
 }: DatePickerProps) {
   const { colors, isDark } = useTheme();
   const [show, setShow] = useState(false);
@@ -50,26 +60,23 @@ export function DatePicker({
       <TouchableOpacity
         style={[
           styles.button,
-          {
-            backgroundColor: colors.inputBackground,
-            borderColor: error ? colors.error : colors.border,
-          },
+          fieldToneStyle(colors, { tone, error }),
         ]}
         onPress={() => setShow(true)}
         accessibilityRole="button"
         accessibilityLabel={value ? `Date, ${displayValue}` : placeholder}
         accessibilityHint="Opens the date picker"
       >
-        <Ionicons
+        <Icon
           name="calendar-outline"
           size={20}
-          color={value ? colors.text : colors.textSecondary}
+          color={value ? colors.fg : colors.fgMuted}
           style={styles.icon}
         />
         <Text
           style={[
             styles.text,
-            { color: value ? colors.text : colors.textSecondary },
+            { color: value ? colors.fg : colors.fgSubtle },
           ]}
         >
           {displayValue}

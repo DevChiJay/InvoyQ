@@ -22,8 +22,16 @@ export default function InvoicesPage() {
     sort_order: -1,
   });
 
-  const { data, isLoading, fetchNextPage, hasNextPage, isFetchingNextPage } =
-    useInfiniteInvoices(filters);
+  const {
+    data,
+    isLoading,
+    isError,
+    isRefetching,
+    refetch,
+    fetchNextPage,
+    hasNextPage,
+    isFetchingNextPage,
+  } = useInfiniteInvoices(filters);
 
   const invoices = data?.pages.flatMap((p) => p.items) ?? [];
 
@@ -99,6 +107,9 @@ export default function InvoicesPage() {
         hasMore={!!hasNextPage}
         isLoadingMore={isFetchingNextPage}
         onLoadMore={handleLoadMore}
+        isError={isError}
+        onRetry={() => refetch()}
+        isRetrying={isRefetching}
       />
 
       {/* Delete Confirmation Dialog */}

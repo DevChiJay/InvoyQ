@@ -1,12 +1,19 @@
 import React from 'react';
-import { TextInput, StyleSheet, TextInputProps } from 'react-native';
+import {
+  StyleSheet,
+  TextInputProps,
+} from 'react-native';
+import { TextInput } from '@/components/ui/Text';
 import { useTheme } from '@/hooks/useTheme';
-import { BorderRadius } from '@/constants/colors';
+import { radius, size, space, type } from '@/constants/theme';
+import { fieldToneStyle, type FieldTone } from './fieldTone';
 
 interface NumberInputProps extends Omit<TextInputProps, 'keyboardType' | 'onChange'> {
   value: string;
   onChangeValue: (value: string) => void;
   error?: boolean;
+  /** AI-filled or "check this" styling (see fieldTone.ts). */
+  tone?: FieldTone;
   min?: number;
   max?: number;
   decimals?: number;
@@ -16,6 +23,7 @@ export function NumberInput({
   value,
   onChangeValue,
   error,
+  tone,
   min,
   max,
   decimals = 2,
@@ -83,14 +91,11 @@ export function NumberInput({
       keyboardType="decimal-pad"
       style={[
         styles.input,
-        {
-          backgroundColor: colors.inputBackground,
-          borderColor: error ? colors.error : colors.border,
-          color: colors.text,
-        },
+        fieldToneStyle(colors, { tone, error }),
+        { color: colors.fg },
         style,
       ]}
-      placeholderTextColor={colors.textTertiary}
+      placeholderTextColor={colors.fgSubtle}
       {...props}
     />
   );
@@ -98,10 +103,9 @@ export function NumberInput({
 
 const styles = StyleSheet.create({
   input: {
-    minHeight: 48,
-    borderWidth: 1,
-    borderRadius: BorderRadius.md,
-    paddingHorizontal: 16,
-    fontSize: 16,
+    ...type.body,
+    minHeight: size.controlMd,
+    borderRadius: radius.md,
+    paddingHorizontal: space['4'],
   },
 });

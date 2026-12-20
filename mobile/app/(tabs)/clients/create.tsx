@@ -1,7 +1,6 @@
 import React, { useState } from "react";
 import {
   View,
-  Text,
   StyleSheet,
   ScrollView,
   TouchableOpacity,
@@ -9,8 +8,9 @@ import {
   KeyboardAvoidingView,
   Platform,
 } from "react-native";
+import { Text } from "@/components/ui/Text";
 import { Stack, router } from "expo-router";
-import { Ionicons } from "@expo/vector-icons";
+import { Icon } from "@/components/ui/Icon";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTheme } from "@/hooks/useTheme";
 import { useCreateClient } from "@/hooks/useClients";
@@ -84,7 +84,7 @@ export default function CreateClientScreen() {
               onPress={() => router.back()}
               style={styles.headerButton}
             >
-              <Ionicons name="close" size={24} color={colors.text} />
+              <Icon name="close" size={24} color={colors.text} />
             </TouchableOpacity>
           ),
         }}

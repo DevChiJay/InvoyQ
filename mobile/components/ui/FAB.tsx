@@ -1,15 +1,19 @@
 import React from 'react';
-import { Text, StyleSheet, TouchableOpacity } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import {
+  StyleSheet,
+  TouchableOpacity,
+} from 'react-native';
+import { Text } from '@/components/ui/Text';
+import { Icon, type IconName } from "@/components/ui/Icon";
 import { useTheme } from '@/hooks/useTheme';
 import { useTabBarInset } from '@/hooks/useTabBarInset';
 import { Spacing } from '@/constants/colors';
-import { Typography } from '@/constants/typography';
+import { shadows, type } from '@/constants/theme';
 
 export type FABVariant = 'primary' | 'secondary' | 'success' | 'error';
 
 interface FABProps {
-  icon?: keyof typeof Ionicons.glyphMap;
+  icon?: IconName;
   onPress: () => void;
   variant?: FABVariant;
   label?: string;
@@ -33,7 +37,7 @@ export function FAB({
   const { fabBottom } = useTabBarInset();
 
   const backgroundColor = {
-    primary: colors.primary,
+    primary: colors.accent,
     secondary: colors.secondary,
     // Darker than the status fills so white icons/labels stay AA-legible.
     success: '#047857',
@@ -42,7 +46,7 @@ export function FAB({
 
   const sizeStyles = {
     small: { width: 48, height: 48, iconSize: 20 },
-    medium: { width: 56, height: 56, iconSize: 24 },
+    medium: { width: 56, height: 56, iconSize: 28 },
     large: { width: 64, height: 64, iconSize: 28 },
   }[size];
 
@@ -64,13 +68,14 @@ export function FAB({
           borderWidth: isDark ? 1 : 0,
           borderColor: colors.primaryLight,
         },
+        isDark ? shadows.dark.shadow2 : shadows.light.shadow2,
       ]}
       onPress={onPress}
       activeOpacity={0.8}
     >
-      <Ionicons name={icon} size={sizeStyles.iconSize} color={colors.onPrimary} />
+      <Icon name={icon} size={sizeStyles.iconSize} color={colors.onAccent} />
       {label && (
-        <Text style={[styles.label, { color: colors.onPrimary }]}>{label}</Text>
+        <Text style={[styles.label, { color: colors.onAccent }]}>{label}</Text>
       )}
     </TouchableOpacity>
   );
@@ -79,19 +84,13 @@ export function FAB({
 const styles = StyleSheet.create({
   fab: {
     position: 'absolute',
-    right: Spacing.lg,
+    right: Spacing.md,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: Spacing.sm,
-    shadowColor: '#0F172A',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.25,
-    shadowRadius: 8,
-    elevation: 8,
   },
   label: {
-    fontSize: Typography.sizes.md,
-    fontWeight: Typography.weights.semibold,
+    ...type.label,
   },
 });

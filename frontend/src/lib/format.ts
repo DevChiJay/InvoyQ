@@ -107,7 +107,7 @@ export const formatDecimal = (value: number | string | null | undefined, decimal
 };
 
 /** Badge variant for an invoice or payment status. One mapping for the whole app. */
-export type StatusVariant = 'success' | 'info' | 'warning' | 'destructive' | 'muted' | 'outline';
+export type StatusVariant = 'success' | 'info' | 'warning' | 'danger' | 'muted' | 'outline';
 
 export const getStatusVariant = (status: string): StatusVariant => {
   switch (status) {
@@ -119,7 +119,7 @@ export const getStatusVariant = (status: string): StatusVariant => {
       return 'warning';
     case 'overdue':
     case 'failed':
-      return 'destructive';
+      return 'danger';
     case 'draft':
       return 'muted';
     default:

@@ -1,5 +1,10 @@
 import { useState } from "react";
-import { View, Text, StyleSheet, LayoutChangeEvent } from "react-native";
+import {
+  View,
+  StyleSheet,
+  LayoutChangeEvent,
+} from "react-native";
+import { Text } from "@/components/ui/Text";
 import Svg, { G, Line, Path, Text as SvgText } from "react-native-svg";
 
 import { useTheme } from "@/hooks/useTheme";

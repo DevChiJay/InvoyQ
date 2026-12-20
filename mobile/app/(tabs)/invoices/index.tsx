@@ -1,12 +1,12 @@
 import {
   View,
-  Text,
   FlatList,
   StyleSheet,
   TouchableOpacity,
   ActivityIndicator,
   RefreshControl,
 } from "react-native";
+import { Text } from "@/components/ui/Text";
 import { Stack, router } from "expo-router";
 import { useInfiniteInvoices } from "@/hooks/useInvoices";
 import { useTheme } from "@/hooks/useTheme";
@@ -16,18 +16,65 @@ import {
   SearchBar,
   FilterChip,
   EmptyState,
-  SkeletonList,
   ErrorState,
   FAB,
 } from "@/components/ui";
 import { useTabBarInset } from "@/hooks/useTabBarInset";
 import { useDebounce } from "@/hooks/useDebounce";
 import { useFilterState } from "@/hooks/useFilterState";
-import { Spacing } from "@/constants/colors";
-import { Typography } from "@/constants/typography";
-import { Ionicons } from "@expo/vector-icons";
+import { radius, space, type } from "@/constants/theme";
+import { Icon } from "@/components/ui/Icon";
 import { formatCurrency, formatDate } from "@/utils/formatters";
 import { useState, useCallback, useEffect } from "react";
+
+/** Loading placeholder in the invoice card's shape (v1.4), so nothing jumps when data arrives. */
+function InvoiceCardSkeleton() {
+  const { colors } = useTheme();
+  const bar = (width: number, height: number, round = false) => (
+    <View
+      style={{
+        width,
+        height,
+        borderRadius: round ? radius.full : radius.sm,
+        backgroundColor: colors.surfaceSunken,
+      }}
+    />
+  );
+  return (
+    <Card variant="elevated" style={styles.invoiceCard}>
+      <View style={styles.invoiceHeader}>
+        <View style={styles.invoiceInfo}>
+          {bar(180, 20)}
+          {bar(120, 16)}
+        </View>
+        {bar(56, 24, true)}
+      </View>
+      <View style={styles.invoiceDetails}>
+        {bar(160, 14)}
+        {bar(150, 14)}
+      </View>
+      <View style={[styles.totalContainer, { borderTopColor: colors.line }]}>
+        {bar(48, 16)}
+        {bar(112, 24)}
+      </View>
+    </Card>
+  );
+}
+
+function InvoiceListSkeleton() {
+  return (
+    <View
+      style={styles.listContent}
+      accessible
+      accessibilityRole="progressbar"
+      accessibilityLabel="Loading invoices"
+    >
+      {[0, 1, 2, 3].map((i) => (
+        <InvoiceCardSkeleton key={i} />
+      ))}
+    </View>
+  );
+}
 
 const statusFilters = [
   { label: "All", value: "all" },
@@ -129,7 +176,7 @@ export default function InvoicesScreen() {
   };
 
   return (
-    <View style={[styles.container, { backgroundColor: colors.background }]}>
+    <View style={[styles.container, { backgroundColor: colors.canvas }]}>
       <Stack.Screen
         options={{
           title: "Invoices",
@@ -143,7 +190,7 @@ export default function InvoicesScreen() {
         <SearchBar
           value={searchQuery}
           onChangeText={setSearchQuery}
-          placeholder="Search invoices..."
+          placeholder="Search by client or invoice number"
         />
       </View>
 
@@ -167,7 +214,7 @@ export default function InvoicesScreen() {
 
       {/* Invoice List */}
       {isLoading ? (
-        <SkeletonList count={6} />
+        <InvoiceListSkeleton />
       ) : error ? (
         <ErrorState
           title="Failed to load invoices"
@@ -209,7 +256,7 @@ export default function InvoicesScreen() {
             description={
               searchQuery || selectedStatus !== "all"
                 ? "Try adjusting your filters"
-                : "Create your first invoice"
+                : "Tap the + button to create your first invoice. You can paste a WhatsApp order with Extract with AI."
             }
             actionLabel={
               !searchQuery && selectedStatus === "all"
@@ -233,7 +280,7 @@ export default function InvoicesScreen() {
               <View style={styles.invoiceHeader}>
                 <View style={styles.invoiceInfo}>
                   <Text
-                    style={[styles.invoiceNumber, { color: colors.text }]}
+                    style={[styles.invoiceNumber, { color: colors.fg }]}
                     numberOfLines={1}
                     adjustsFontSizeToFit
                     minimumFontScale={0.75}
@@ -244,7 +291,7 @@ export default function InvoicesScreen() {
                     <Text
                       style={[
                         styles.clientName,
-                        { color: colors.textSecondary },
+                        { color: colors.fgMuted },
                       ]}
                     >
                       {item.client.name}
@@ -254,22 +301,21 @@ export default function InvoicesScreen() {
                 <Badge
                   label={item.status.toUpperCase()}
                   variant={getStatusVariant(item.status)}
-                  size="sm"
                 />
               </View>
 
               <View style={styles.invoiceDetails}>
                 {item.issued_date && (
                   <View style={styles.detailRow}>
-                    <Ionicons
+                    <Icon
                       name="calendar-outline"
                       size={16}
-                      color={colors.textSecondary}
+                      color={colors.fgMuted}
                     />
                     <Text
                       style={[
                         styles.detailText,
-                        { color: colors.textSecondary },
+                        { color: colors.fgMuted },
                       ]}
                     >
                       Issued: {formatDate(item.issued_date)}
@@ -278,15 +324,15 @@ export default function InvoicesScreen() {
                 )}
                 {item.due_date && (
                   <View style={styles.detailRow}>
-                    <Ionicons
+                    <Icon
                       name="time-outline"
                       size={16}
-                      color={colors.textSecondary}
+                      color={colors.fgMuted}
                     />
                     <Text
                       style={[
                         styles.detailText,
-                        { color: colors.textSecondary },
+                        { color: colors.fgMuted },
                       ]}
                     >
                       Due: {formatDate(item.due_date)}
@@ -295,15 +341,15 @@ export default function InvoicesScreen() {
                 )}
               </View>
 
-              <View style={[styles.totalContainer, { borderTopColor: colors.border }]}>
+              <View style={[styles.totalContainer, { borderTopColor: colors.line }]}>
                 <Text
-                  style={[styles.totalLabel, { color: colors.textSecondary }]}
+                  style={[styles.totalLabel, { color: colors.fgMuted }]}
                 >
                   Total
                 </Text>
                 <View style={styles.totalRow}>
                   <Text
-                    style={[styles.totalAmount, { color: colors.primaryText }]}
+                    style={[styles.totalAmount, { color: colors.fg }]}
                     numberOfLines={1}
                     adjustsFontSizeToFit
                     minimumFontScale={0.7}
@@ -313,10 +359,10 @@ export default function InvoicesScreen() {
                       item.currency,
                     )}
                   </Text>
-                  <Ionicons
+                  <Icon
                     name="chevron-forward"
                     size={20}
-                    color={colors.textSecondary}
+                    color={colors.fgMuted}
                   />
                 </View>
               </View>
@@ -338,86 +384,75 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
   },
-  centered: {
-    flex: 1,
-    justifyContent: "center",
-    alignItems: "center",
-  },
   searchContainer: {
-    paddingHorizontal: Spacing.md,
-    paddingTop: Spacing.sm,
-    paddingBottom: Spacing.xs,
+    paddingHorizontal: space['4'],
+    paddingTop: space['4'],
+    paddingBottom: space['3'],
   },
   filtersContainer: {
-    paddingBottom: Spacing.sm,
+    paddingBottom: space['1'],
   },
   filtersList: {
-    paddingHorizontal: Spacing.md,
-    gap: Spacing.xs,
+    paddingHorizontal: space['4'],
   },
   listContent: {
-    padding: Spacing.md,
+    padding: space['4'],
+    paddingTop: space['3'],
   },
   loadingFooter: {
-    paddingVertical: Spacing.md,
+    paddingVertical: space['4'],
   },
   invoiceCard: {
-    marginBottom: Spacing.md,
+    marginBottom: space['3'],
+    gap: space['3'],
   },
   invoiceHeader: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "flex-start",
-    marginBottom: Spacing.sm,
+    gap: space['3'],
   },
   invoiceInfo: {
     flex: 1,
-    marginRight: Spacing.sm,
+    gap: space['1'],
   },
   invoiceNumber: {
-    fontSize: Typography.sizes.lg,
-    fontWeight: Typography.weights.semibold,
-    marginBottom: 2,
+    ...type.h3,
+    fontFamily: type.h1.fontFamily,
   },
   clientName: {
-    fontSize: Typography.sizes.sm,
+    ...type.body,
   },
   invoiceDetails: {
-    gap: Spacing.xs,
-    marginBottom: Spacing.sm,
+    gap: space['1'],
   },
   detailRow: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 6,
+    gap: space['2'],
   },
   detailText: {
-    fontSize: Typography.sizes.sm,
+    ...type.small,
   },
   totalContainer: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
-    gap: Spacing.sm,
-    paddingTop: Spacing.sm,
+    gap: space['2'],
+    paddingTop: space['3'],
     borderTopWidth: 1,
   },
   totalLabel: {
-    fontSize: Typography.sizes.md,
-    fontWeight: Typography.weights.medium,
+    ...type.body,
   },
   totalRow: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 4,
+    gap: space['2'],
     flexShrink: 1,
   },
   totalAmount: {
-    fontSize: Typography.sizes.xl,
-    fontWeight: Typography.weights.bold,
+    ...type.moneyLg,
     flexShrink: 1,
-  },
-  errorText: {
-    fontSize: Typography.sizes.md,
   },
 });

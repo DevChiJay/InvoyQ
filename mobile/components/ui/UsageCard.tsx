@@ -1,4 +1,10 @@
-import { View, Text, StyleSheet, StyleProp, ViewStyle } from "react-native";
+import {
+  View,
+  StyleSheet,
+  StyleProp,
+  ViewStyle,
+} from "react-native";
+import { Text } from "@/components/ui/Text";
 import { useTheme } from "@/hooks/useTheme";
 import { useUsage } from "@/hooks/useUsage";
 import { Card } from "./Card";

@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { Geist, Space_Grotesk } from "next/font/google";
+import { Plus_Jakarta_Sans } from "next/font/google";
 import { Toaster } from "@/components/ui/sonner";
 import { QueryProvider } from "@/components/providers/query-provider";
 import { ThemeProvider } from "@/components/providers/theme-provider";
@@ -16,23 +16,19 @@ const GoogleAnalytics = dynamic(() =>
     : Promise.resolve(() => null),
 );
 
-const geistSans = Geist({
-  variable: "--font-geist-sans",
-  subsets: ["latin"],
-});
-
-// Display face for headings, KPI figures and invoice totals (shared with devchi.me).
-const spaceGrotesk = Space_Grotesk({
-  variable: "--font-space",
-  subsets: ["latin"],
-  weight: ["500", "600", "700"],
+// v1.4 type: Plus Jakarta Sans for text, headings and amounts. latin-ext carries the naira sign (U+20A6).
+const jakarta = Plus_Jakarta_Sans({
+  variable: "--font-jakarta",
+  subsets: ["latin", "latin-ext"],
+  weight: ["400", "500", "600", "700", "800"],
+  display: "swap",
 });
 
 // Browser UI colour follows the system theme (set before first paint, so no flash).
 export const viewport: Viewport = {
   themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#f8fafc" },
-    { media: "(prefers-color-scheme: dark)", color: "#0b1120" },
+    { media: "(prefers-color-scheme: light)", color: "#f8f9fb" },
+    { media: "(prefers-color-scheme: dark)", color: "#0e1117" },
   ],
 };
 
@@ -133,7 +129,7 @@ export default function RootLayout({
         )}
       </head>
       <body
-        className={`${geistSans.variable} ${spaceGrotesk.variable} antialiased`}
+        className={`${jakarta.variable} font-sans antialiased`}
       >
         {process.env.NODE_ENV === "production" && <GoogleAnalytics />}
         <ThemeProvider>

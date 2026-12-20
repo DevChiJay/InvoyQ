@@ -1,15 +1,15 @@
 import React, { useState } from "react";
 import {
   View,
-  Text,
   StyleSheet,
   ScrollView,
   ActivityIndicator,
   RefreshControl,
 } from "react-native";
+import { Text } from "@/components/ui/Text";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { LinearGradient } from "expo-linear-gradient";
-import { Ionicons } from "@expo/vector-icons";
+import { Icon } from "@/components/ui/Icon";
 
 import { useTheme } from "@/hooks/useTheme";
 import { useMonthlyStats } from "@/hooks/useMonthlyStats";
@@ -124,7 +124,7 @@ export default function MonthlyStatsScreen() {
                   colors={[colors.primary, colors.primaryDark]}
                   style={styles.financialCard}
                 >
-                  <Ionicons name="trending-up" size={24} color="#FFFFFF" />
+                  <Icon name="trending-up" size={24} color="#FFFFFF" />
                   <Text
                     style={styles.financialValue}
                     numberOfLines={1}
@@ -149,7 +149,7 @@ export default function MonthlyStatsScreen() {
                   colors={[colors.error, "#DC2626"]}
                   style={styles.financialCard}
                 >
-                  <Ionicons name="trending-down" size={24} color="#FFFFFF" />
+                  <Icon name="trending-down" size={24} color="#FFFFFF" />
                   <Text
                     style={styles.financialValue}
                     numberOfLines={1}
@@ -178,7 +178,7 @@ export default function MonthlyStatsScreen() {
                   }
                   style={[styles.financialCard, styles.fullWidth]}
                 >
-                  <Ionicons
+                  <Icon
                     name={
                       parseFloat(stats.net_income) >= 0
                         ? "arrow-up-circle"
@@ -323,8 +323,8 @@ export default function MonthlyStatsScreen() {
                 <View style={styles.productsSoldHeader}>
                   <IconBadge
                     icon="cube"
-                    backgroundColor={colors.accentLight}
-                    iconColor={colors.accent}
+                    backgroundColor={colors.tealLight}
+                    iconColor={colors.teal}
                   />
                   <View style={styles.productsSoldInfo}>
                     <Text

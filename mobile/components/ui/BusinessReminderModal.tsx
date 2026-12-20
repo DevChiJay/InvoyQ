@@ -1,13 +1,13 @@
 import React from "react";
 import {
   View,
-  Text,
   Modal,
   StyleSheet,
   TouchableOpacity,
 } from "react-native";
+import { Text } from "@/components/ui/Text";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { Ionicons } from "@expo/vector-icons";
+import { Icon, type IconName } from "@/components/ui/Icon";
 import { useRouter } from "expo-router";
 import { useTheme } from "@/hooks/useTheme";
 import { Button } from "./Button";
@@ -54,7 +54,7 @@ export function BusinessReminderModal({
             style={styles.closeButton}
             hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
           >
-            <Ionicons name="close" size={24} color={colors.textSecondary} />
+            <Icon name="close" size={24} color={colors.textSecondary} />
           </TouchableOpacity>
 
           {/* Icon */}
@@ -64,7 +64,7 @@ export function BusinessReminderModal({
               { backgroundColor: colors.primarySoft },
             ]}
           >
-            <Ionicons name="business" size={48} color={colors.primaryText} />
+            <Icon name="business" size={48} color={colors.primaryText} />
           </View>
 
           {/* Title */}
@@ -82,21 +82,21 @@ export function BusinessReminderModal({
           <View style={styles.benefitsList}>
             {[
               {
-                icon: "checkmark-circle",
+                icon: "checkmark-circle" as IconName,
                 text: "Professional branded invoices",
               },
               {
-                icon: "checkmark-circle",
+                icon: "checkmark-circle" as IconName,
                 text: "Include company details & tax ID",
               },
               {
-                icon: "checkmark-circle",
+                icon: "checkmark-circle" as IconName,
                 text: "Build client trust & credibility",
               },
             ].map((benefit, index) => (
               <View key={index} style={styles.benefitItem}>
-                <Ionicons
-                  name={benefit.icon as any}
+                <Icon
+                  name={benefit.icon}
                   size={20}
                   color={colors.successText}
                   style={styles.benefitIcon}

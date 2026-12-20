@@ -1,8 +1,6 @@
 import { useState } from 'react';
 import {
   View,
-  Text,
-  TextInput,
   TouchableOpacity,
   StyleSheet,
   KeyboardAvoidingView,
@@ -10,13 +8,14 @@ import {
   ScrollView,
   Alert,
 } from 'react-native';
+import { Text, TextInput } from '@/components/ui/Text';
 import { router } from 'expo-router';
 import { useTheme } from '@/hooks/useTheme';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { Spacing, BorderRadius } from '@/constants/colors';
 import { Typography } from '@/constants/typography';
-import { Ionicons } from '@expo/vector-icons';
+import { Icon } from "@/components/ui/Icon";
 import { authApi } from '@/services/api/auth';
 import { Logo } from '@/components/ui/Logo';
 
@@ -68,7 +67,7 @@ export default function ForgotPasswordScreen() {
           <Card variant="elevated" style={styles.formCard}>
             <View style={styles.successIconContainer}>
               <View style={[styles.successIcon, { backgroundColor: colors.successLight }]}>
-                <Ionicons name="mail-outline" size={48} color={colors.successText} />
+                <Icon name="mail-outline" size={48} color={colors.successText} />
               </View>
             </View>
 
@@ -120,7 +119,7 @@ export default function ForgotPasswordScreen() {
         </View>
 
         <View style={styles.header}>
-          <Ionicons name="lock-closed-outline" size={48} color={colors.primaryText} />
+          <Icon name="lock-closed-outline" size={48} color={colors.primaryText} />
           <Text style={[styles.title, { color: colors.text }]}>Forgot Password?</Text>
           <Text style={[styles.subtitle, { color: colors.textSecondary }]}>
             Enter your email and we'll send you a link to reset your password

@@ -1,8 +1,6 @@
 import { useRef, useState } from "react";
 import {
   View,
-  Text,
-  TextInput,
   TouchableOpacity,
   StyleSheet,
   KeyboardAvoidingView,
@@ -11,6 +9,7 @@ import {
   Alert,
   Linking,
 } from "react-native";
+import { Text, TextInput } from "@/components/ui/Text";
 import { useAuth } from "@/hooks/useAuth";
 import { router } from "expo-router";
 import { useTheme } from "@/hooks/useTheme";

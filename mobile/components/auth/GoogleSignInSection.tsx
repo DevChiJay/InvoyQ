@@ -1,4 +1,8 @@
-import { View, Text, StyleSheet } from "react-native";
+import {
+  View,
+  StyleSheet,
+} from "react-native";
+import { Text } from "@/components/ui/Text";
 import { router } from "expo-router";
 import { useTheme } from "@/hooks/useTheme";
 import { isGoogleSignInConfigured } from "@/hooks/useGoogleAuth";

@@ -2,9 +2,13 @@ import { create } from "zustand";
 import { productsAPI } from "@/lib/api";
 import { Product, PaginatedResponse } from "@/types/api";
 
+export type StockStatus = "in" | "low" | "out";
+
 interface ProductFilters {
   search?: string;
   is_active?: boolean;
+  /** Stock band (backend): in > 10, low 1-10, out 0. Undefined = all. */
+  stock_status?: StockStatus;
   skip?: number;
   limit?: number;
   sort_by?: "name" | "sku" | "unit_price" | "quantity_available" | "created_at";

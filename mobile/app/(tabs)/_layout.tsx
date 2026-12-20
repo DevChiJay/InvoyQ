@@ -1,10 +1,11 @@
 import { Tabs, useSegments } from "expo-router";
-import { Ionicons } from "@expo/vector-icons";
+import { Icon, type IconName } from "@/components/ui/Icon";
 import { useTheme } from "@/hooks/useTheme";
 import { HamburgerMenu } from "@/components/ui/HamburgerMenu";
-import { Platform } from "react-native";
+import { Platform, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { TAB_BAR_HEIGHT, TAB_BAR_MARGIN } from "@/constants/colors";
+import { fontFamilies, radius, shadows } from "@/constants/theme";
 
 export default function TabLayout() {
   const { colors, isDark } = useTheme();
@@ -28,33 +29,30 @@ export default function TabLayout() {
   return (
     <Tabs
       screenOptions={{
-        tabBarActiveTintColor: colors.primaryText,
-        tabBarInactiveTintColor: colors.textSecondary,
+        tabBarActiveTintColor: colors.accentFg,
+        tabBarInactiveTintColor: colors.fgMuted,
         tabBarStyle: shouldHideTabBar
           ? { display: "none" }
           : {
               position: "absolute",
               bottom: Math.max(insets.bottom, TAB_BAR_MARGIN),
-              marginHorizontal: 20,
-              backgroundColor: colors.surfaceElevated,
-              borderRadius: 16,
+              // v1.4: floating bar, 16px side insets, radius 20, shadow-2, line border.
+              marginHorizontal: 16,
+              backgroundColor: colors.surface,
+              borderRadius: radius.xl,
               height: TAB_BAR_HEIGHT,
-              paddingBottom: 10,
-              paddingTop: 10,
-              // Shadows vanish on dark surfaces, so the bar is outlined instead.
+              paddingBottom: 8,
+              paddingTop: 8,
               borderWidth: 1,
-              borderColor: colors.border,
+              borderColor: colors.line,
               borderTopWidth: 1,
-              elevation: 8,
-              shadowColor: "#0F172A",
-              shadowOffset: { width: 0, height: 4 },
-              shadowOpacity: isDark ? 0.5 : 0.15,
-              shadowRadius: 8,
+              ...(isDark ? shadows.dark.shadow2 : shadows.light.shadow2),
             },
         tabBarHideOnKeyboard: true,
         // Fixed-size labels: the bar's height is fixed, so scaled text would clip.
         tabBarAllowFontScaling: false,
-        tabBarLabelStyle: { fontSize: 12, fontWeight: "600" },
+        tabBarLabelStyle: { fontSize: 12, fontFamily: fontFamilies["600"] },
+        headerTitleStyle: { fontFamily: fontFamilies["700"] },
         headerShown: false,
         // The dashboard's JS header has a fixed height; scaled titles clip.
         headerTitleAllowFontScaling: false,
@@ -67,8 +65,8 @@ export default function TabLayout() {
         name="index"
         options={{
           title: "Dashboard",
-          tabBarIcon: ({ color, size }) => (
-            <Ionicons name="home" size={size} color={color} />
+          tabBarIcon: ({ color, focused }) => (
+            <TabIcon name="home" color={color} focused={focused} />
           ),
           headerShown: true,
           headerTransparent: true,
@@ -86,8 +84,8 @@ export default function TabLayout() {
         name="invoices"
         options={{
           title: "Invoices",
-          tabBarIcon: ({ color, size }) => (
-            <Ionicons name="document-text" size={size} color={color} />
+          tabBarIcon: ({ color, focused }) => (
+            <TabIcon name="document-text" color={color} focused={focused} />
           ),
         }}
       />
@@ -95,8 +93,8 @@ export default function TabLayout() {
         name="products"
         options={{
           title: "Products",
-          tabBarIcon: ({ color, size }) => (
-            <Ionicons name="pricetag" size={size} color={color} />
+          tabBarIcon: ({ color, focused }) => (
+            <TabIcon name="pricetag" color={color} focused={focused} />
           ),
         }}
       />
@@ -104,8 +102,8 @@ export default function TabLayout() {
         name="settings"
         options={{
           title: "Settings",
-          tabBarIcon: ({ color, size }) => (
-            <Ionicons name="settings" size={size} color={color} />
+          tabBarIcon: ({ color, focused }) => (
+            <TabIcon name="settings" color={color} focused={focused} />
           ),
         }}
       />
@@ -128,5 +126,24 @@ export default function TabLayout() {
         }}
       />
     </Tabs>
+  );
+}
+
+/** Active tab: the icon sits in a 56x32 accent-soft pill (v1.4). */
+function TabIcon({ name, color, focused }: { name: IconName; color: string; focused: boolean }) {
+  const { colors } = useTheme();
+  return (
+    <View
+      style={{
+        width: 56,
+        height: 32,
+        borderRadius: radius.full,
+        alignItems: "center",
+        justifyContent: "center",
+        backgroundColor: focused ? colors.accentSoft : "transparent",
+      }}
+    >
+      <Icon name={name} size={22} color={color} />
+    </View>
   );
 }

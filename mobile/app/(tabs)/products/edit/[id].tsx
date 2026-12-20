@@ -1,7 +1,6 @@
 import React, { useState, useEffect, useMemo } from "react";
 import {
   View,
-  Text,
   StyleSheet,
   ScrollView,
   TouchableOpacity,
@@ -10,8 +9,9 @@ import {
   KeyboardAvoidingView,
   Platform,
 } from "react-native";
+import { Text } from "@/components/ui/Text";
 import { Stack, router, useLocalSearchParams } from "expo-router";
-import { Ionicons } from "@expo/vector-icons";
+import { Icon } from "@/components/ui/Icon";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTheme } from "@/hooks/useTheme";
 import { useProduct, useUpdateProduct, useProducts } from "@/hooks/useProducts";
@@ -203,7 +203,7 @@ export default function EditProductScreen() {
               onPress={() => router.back()}
               style={styles.headerButton}
             >
-              <Ionicons name="close" size={24} color={colors.text} />
+              <Icon name="close" size={24} color={colors.text} />
             </TouchableOpacity>
           ),
         }}
@@ -363,7 +363,7 @@ export default function EditProductScreen() {
           </FormField>
 
           <View style={styles.infoBox}>
-            <Ionicons
+            <Icon
               name="information-circle-outline"
               size={20}
               color={colors.primaryText}

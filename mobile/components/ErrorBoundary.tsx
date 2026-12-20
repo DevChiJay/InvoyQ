@@ -1,12 +1,12 @@
 import React, { Component, ReactNode } from "react";
 import {
   View,
-  Text,
   TouchableOpacity,
   StyleSheet,
   ScrollView,
 } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import { Text } from "@/components/ui/Text";
+import { Icon } from "@/components/ui/Icon";
 import { logger } from "@/utils/logger";
 import { Colors, Spacing, BorderRadius } from "@/constants/colors";
 import { Typography } from "@/constants/typography";
@@ -70,7 +70,7 @@ export class ErrorBoundary extends Component<Props, State> {
         <View style={styles.container}>
           <View style={styles.content}>
             <View style={styles.iconContainer}>
-              <Ionicons name="warning" size={64} color={Colors.light.error} />
+              <Icon name="warning" size={64} color={Colors.light.error} />
             </View>
 
             <Text style={styles.title}>Oops! Something went wrong</Text>
@@ -99,7 +99,7 @@ export class ErrorBoundary extends Component<Props, State> {
               onPress={this.handleReset}
               activeOpacity={0.7}
             >
-              <Ionicons
+              <Icon
                 name="refresh"
                 size={20}
                 color="#FFFFFF"

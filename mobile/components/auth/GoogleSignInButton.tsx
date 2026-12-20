@@ -1,11 +1,11 @@
 import React from "react";
 import {
   TouchableOpacity,
-  Text,
   StyleSheet,
   View,
   ActivityIndicator,
 } from "react-native";
+import { Text } from "@/components/ui/Text";
 import { Ionicons } from "@expo/vector-icons";
 import { useGoogleAuth } from "@/hooks/useGoogleAuth";
 

@@ -14,7 +14,7 @@ import type { UsageCounter } from "@/types/api";
 function Row({ label, counter }: { label: string; counter: UsageCounter }) {
   if (counter.limit === null) {
     return (
-      <div className="flex items-center justify-between text-xs">
+      <div className="flex items-center justify-between text-caption">
         <span className="text-muted-foreground">{label}</span>
         <span className="font-medium tabular-nums">{counter.used} this month</span>
       </div>
@@ -25,7 +25,7 @@ function Row({ label, counter }: { label: string; counter: UsageCounter }) {
   const nearLimit = pct >= 80;
   return (
     <div className="space-y-1.5">
-      <div className="flex items-center justify-between text-xs">
+      <div className="flex items-center justify-between text-caption">
         <span className="text-muted-foreground">{label}</span>
         <span className={cn("font-medium tabular-nums", atLimit && "text-destructive-strong")}>
           {counter.used} / {counter.limit}
@@ -34,7 +34,7 @@ function Row({ label, counter }: { label: string; counter: UsageCounter }) {
       <Progress
         value={pct}
         aria-label={`${label}: ${counter.used} of ${counter.limit} used this month`}
-        className="h-1.5 bg-muted"
+        className="h-1.5 bg-surface-sunken"
         indicatorClassName={atLimit ? "bg-destructive" : nearLimit ? "bg-warning" : "bg-primary"}
       />
     </div>
@@ -63,12 +63,12 @@ export function UsageMeter({ className }: { className?: string }) {
   }
 
   return (
-    <div className={cn("space-y-3 rounded-lg border bg-card p-3", className)}>
-      <p className="text-sm font-medium">Free plan</p>
+    <div className={cn("space-y-3 rounded-lg border border-line bg-surface p-3", className)}>
+      <p className="text-label">Free plan</p>
       <Row label="Invoices" counter={usage.invoices} />
       <Row label="AI extractions" counter={usage.extractions} />
-      <p className="text-xs text-muted-foreground">Resets {formatResetDate(usage.resets_at)}</p>
-      <Button asChild className="w-full">
+      <p className="text-caption text-fg-muted">Resets {formatResetDate(usage.resets_at)}</p>
+      <Button asChild variant="outline" className="w-full">
         <Link href={BILLING_HREF}>
           <Crown aria-hidden="true" />
           Upgrade to Pro

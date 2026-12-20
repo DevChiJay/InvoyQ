@@ -1,3 +1,5 @@
+import { fontFamilies } from "./theme";
+
 export const Typography = {
   sizes: {
     xs: 12,
@@ -22,9 +24,10 @@ export const Typography = {
   },
 };
 
+// Plus Jakarta Sans (v1.4). Prefer the `type` styles in constants/theme.ts for new code.
 export const FontFamilies = {
-  regular: "System",
-  medium: "System",
-  semibold: "System",
-  bold: "System",
+  regular: fontFamilies["400"],
+  medium: fontFamilies["500"],
+  semibold: fontFamilies["600"],
+  bold: fontFamilies["700"],
 };

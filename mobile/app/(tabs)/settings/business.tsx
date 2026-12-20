@@ -1,4 +1,15 @@
-import { View, Text, StyleSheet, ScrollView, KeyboardAvoidingView, Platform, TouchableOpacity, Alert, ActivityIndicator, Image } from 'react-native';
+import {
+  View,
+  StyleSheet,
+  ScrollView,
+  KeyboardAvoidingView,
+  Platform,
+  TouchableOpacity,
+  Alert,
+  ActivityIndicator,
+  Image,
+} from 'react-native';
+import { Text } from '@/components/ui/Text';
 import { useState } from 'react';
 import { Stack, router } from 'expo-router';
 import { useTheme } from '@/hooks/useTheme';
@@ -11,7 +22,7 @@ import { TextArea } from '@/components/ui/TextArea';
 import { Button } from '@/components/ui/Button';
 import { Spacing, BorderRadius } from '@/constants/colors';
 import { Typography } from '@/constants/typography';
-import { Ionicons } from '@expo/vector-icons';
+import { Icon } from "@/components/ui/Icon";
 import { userApi } from '@/services/api/user';
 import * as ImagePicker from 'expo-image-picker';
 import { useKeyboardOffset } from '@/hooks/useKeyboardOffset';
@@ -129,7 +140,7 @@ export default function BusinessEditScreen() {
               />
             ) : (
               <View style={[styles.logoPlaceholder, { backgroundColor: colors.surfaceVariant, borderColor: colors.border }]}>
-                <Ionicons name="business-outline" size={40} color={colors.textSecondary} />
+                <Icon name="business-outline" size={40} color={colors.textSecondary} />
                 <Text style={[styles.logoPlaceholderText, { color: colors.textSecondary }]}>
                   No logo uploaded
                 </Text>
@@ -143,7 +154,7 @@ export default function BusinessEditScreen() {
             variant="outline"
             loading={uploadingLogo}
             style={styles.uploadButton}
-            leftIcon={<Ionicons name="cloud-upload-outline" size={20} color={colors.primaryText} />}
+            leftIcon={<Icon name="cloud-upload-outline" size={20} color={colors.primaryText} />}
           />
           
           <Text style={[styles.logoHint, { color: colors.textSecondary }]}>

@@ -1,11 +1,11 @@
 import { useState } from "react";
 import {
   View,
-  Text,
   TouchableOpacity,
   StyleSheet,
   LayoutChangeEvent,
 } from "react-native";
+import { Text } from "@/components/ui/Text";
 import Svg, { G, Line, Rect, Text as SvgText } from "react-native-svg";
 
 import { useTheme } from "@/hooks/useTheme";

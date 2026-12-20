@@ -377,6 +377,7 @@ export const productsAPI = {
   getAll: (params?: {
     is_active?: boolean;
     search?: string;
+    stock_status?: "in" | "low" | "out";
     skip?: number;
     limit?: number;
     sort_by?: string;

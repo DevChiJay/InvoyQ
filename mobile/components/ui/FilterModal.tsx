@@ -1,14 +1,14 @@
 import React from 'react';
 import {
   View,
-  Text,
   Modal,
   TouchableOpacity,
   ScrollView,
   StyleSheet,
 } from 'react-native';
+import { Text } from '@/components/ui/Text';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
+import { Icon } from "@/components/ui/Icon";
 import { useTheme } from '@/hooks/useTheme';
 import { Button } from './Button';
 import { HIT_SLOP, MIN_TOUCH_TARGET } from '@/constants/colors';
@@ -58,7 +58,7 @@ export function FilterModal({
               accessibilityRole="button"
               accessibilityLabel="Close filters"
             >
-              <Ionicons name="close" size={24} color={colors.text} />
+              <Icon name="close" size={24} color={colors.text} />
             </TouchableOpacity>
             <Text style={[styles.title, { color: colors.text }]}>{title}</Text>
             {onReset && (

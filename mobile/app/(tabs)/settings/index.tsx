@@ -1,6 +1,5 @@
 import {
   View,
-  Text,
   StyleSheet,
   TouchableOpacity,
   ScrollView,
@@ -9,9 +8,11 @@ import {
   Linking,
   Switch,
 } from "react-native";
+import { Text } from "@/components/ui/Text";
 import { Stack, router } from "expo-router";
 import { useTabBarInset } from "@/hooks/useTabBarInset";
 import * as Updates from "expo-updates";
+import Constants from "expo-constants";
 import { useEffect, useState } from "react";
 import { useAuth } from "@/hooks/useAuth";
 import { useTheme } from "@/hooks/useTheme";
@@ -19,11 +20,16 @@ import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { Spacing, BorderRadius } from "@/constants/colors";
 import { Typography } from "@/constants/typography";
-import { Ionicons } from "@expo/vector-icons";
+import { radius, space, type } from "@/constants/theme";
+import { Icon, type IconName } from "@/components/ui/Icon";
 import { ProBadge } from "@/components/ui/ProBadge";
 import { isProActive } from "@/utils/plan";
 import { useNotificationSettings } from "@/hooks/useNotificationSettings";
 import { getStoreReviewUrl, openStoreReviewPage } from "@/services/review";
+
+
+// From app.config.ts `version`, so the footer always matches the build.
+const APP_VERSION = Constants.expoConfig?.version ?? "";
 
 export default function SettingsScreen() {
   const { user, logout } = useAuth();
@@ -146,7 +152,7 @@ export default function SettingsScreen() {
                 {user?.email}
               </Text>
             </View>
-            <Ionicons
+            <Icon
               name="chevron-forward"
               size={20}
               color={colors.textTertiary}
@@ -156,7 +162,7 @@ export default function SettingsScreen() {
       </TouchableOpacity>
 
       {/* Settings Sections */}
-      <Text style={[styles.sectionTitle, { color: colors.textSecondary }]}>
+      <Text style={[styles.sectionTitle, { color: colors.fgMuted }]}>
         ACCOUNT
       </Text>
 
@@ -178,7 +184,7 @@ export default function SettingsScreen() {
         />
       </Card>
 
-      <Text style={[styles.sectionTitle, { color: colors.textSecondary }]}>
+      <Text style={[styles.sectionTitle, { color: colors.fgMuted }]}>
         EMAIL
       </Text>
 
@@ -199,7 +205,7 @@ export default function SettingsScreen() {
         </Text>
       )}
 
-      <Text style={[styles.sectionTitle, { color: colors.textSecondary }]}>
+      <Text style={[styles.sectionTitle, { color: colors.fgMuted }]}>
         APP
       </Text>
 
@@ -212,7 +218,7 @@ export default function SettingsScreen() {
         />
       </Card>
 
-      <Text style={[styles.sectionTitle, { color: colors.textSecondary }]}>
+      <Text style={[styles.sectionTitle, { color: colors.fgMuted }]}>
         SUPPORT
       </Text>
 
@@ -266,7 +272,7 @@ export default function SettingsScreen() {
       <Card variant="elevated" style={styles.updateCard}>
         <View style={styles.updateContent}>
           <View style={styles.updateHeader}>
-            <Ionicons name="sync-outline" size={24} color={colors.primaryText} />
+            <Icon name="sync-outline" size={24} color={colors.primaryText} />
             <View style={styles.updateInfo}>
               <Text style={[styles.updateTitle, { color: colors.text }]}>
                 App Updates
@@ -305,14 +311,14 @@ export default function SettingsScreen() {
       </Card>
 
       <Text style={[styles.version, { color: colors.textTertiary }]}>
-        Version 1.1.1
+        Version {APP_VERSION}
       </Text>
     </ScrollView>
   );
 }
 
 interface SettingItemProps {
-  icon: keyof typeof Ionicons.glyphMap;
+  icon: IconName;
   title: string;
   subtitle: string;
   /** Omit for an informational row: no chevron and not tappable. */
@@ -341,27 +347,27 @@ function SettingItem({
         : { accessible: true, accessibilityLabel: `${title}. ${subtitle}` })}
     >
       <View
-        style={[styles.iconContainer, { backgroundColor: colors.primarySoft }]}
+        style={[styles.iconContainer, { backgroundColor: colors.accentSoft }]}
       >
-        <Ionicons name={icon} size={20} color={colors.primaryText} />
+        <Icon name={icon} size={20} color={colors.accentFg} />
       </View>
       <View style={styles.settingInfo}>
-        <Text style={[styles.settingTitle, { color: colors.text }]}>
+        <Text style={[styles.settingTitle, { color: colors.fg }]}>
           {title}
         </Text>
-        <Text style={[styles.settingSubtitle, { color: colors.textSecondary }]}>
+        <Text style={[styles.settingSubtitle, { color: colors.fgMuted }]}>
           {subtitle}
         </Text>
       </View>
       {onPress && (
-        <Ionicons name="chevron-forward" size={20} color={colors.textTertiary} />
+        <Icon name="chevron-forward" size={20} color={colors.fgMuted} />
       )}
     </Row>
   );
 }
 
 interface ToggleItemProps {
-  icon: keyof typeof Ionicons.glyphMap;
+  icon: IconName;
   title: string;
   subtitle: string;
   value: boolean;
@@ -382,15 +388,15 @@ function ToggleItem({
   return (
     <View style={styles.settingItem}>
       <View
-        style={[styles.iconContainer, { backgroundColor: colors.primarySoft }]}
+        style={[styles.iconContainer, { backgroundColor: colors.accentSoft }]}
       >
-        <Ionicons name={icon} size={20} color={colors.primaryText} />
+        <Icon name={icon} size={20} color={colors.accentFg} />
       </View>
       <View style={styles.settingInfo}>
-        <Text style={[styles.settingTitle, { color: colors.text }]}>
+        <Text style={[styles.settingTitle, { color: colors.fg }]}>
           {title}
         </Text>
-        <Text style={[styles.settingSubtitle, { color: colors.textSecondary }]}>
+        <Text style={[styles.settingSubtitle, { color: colors.fgMuted }]}>
           {subtitle}
         </Text>
       </View>
@@ -398,7 +404,7 @@ function ToggleItem({
         value={value}
         onValueChange={onValueChange}
         disabled={disabled}
-        trackColor={{ true: colors.primary }}
+        trackColor={{ true: colors.accent, false: colors.lineStrong }}
         accessibilityLabel={title}
       />
     </View>
@@ -449,22 +455,22 @@ const styles = StyleSheet.create({
   },
   userName: {
     flexShrink: 1,
-    fontSize: Typography.sizes.xl,
-    fontWeight: Typography.weights.semibold,
+    ...type.h2,
   },
   toggleError: {
     fontSize: Typography.sizes.sm,
     marginBottom: Spacing.sm,
   },
   userEmail: {
-    fontSize: Typography.sizes.sm,
+    ...type.small,
   },
   sectionTitle: {
-    fontSize: Typography.sizes.xs,
-    fontWeight: Typography.weights.semibold,
+    ...type.caption,
+    fontFamily: type.label.fontFamily,
     letterSpacing: 0.5,
-    marginBottom: Spacing.sm,
-    marginTop: Spacing.md,
+    paddingHorizontal: space["1"],
+    marginBottom: space["2"],
+    marginTop: space["4"],
   },
   section: {
     marginBottom: Spacing.md,
@@ -473,30 +479,29 @@ const styles = StyleSheet.create({
   settingItem: {
     flexDirection: "row",
     alignItems: "center",
-    padding: Spacing.md,
+    padding: space["4"],
+    gap: space["4"],
+    minHeight: 72,
   },
   iconContainer: {
     width: 40,
     height: 40,
-    borderRadius: BorderRadius.md,
+    borderRadius: radius.md,
     justifyContent: "center",
     alignItems: "center",
-    marginRight: Spacing.sm,
   },
   settingInfo: {
     flex: 1,
   },
   settingTitle: {
-    fontSize: Typography.sizes.md,
-    fontWeight: Typography.weights.medium,
-    marginBottom: 2,
+    ...type.h3,
+    fontFamily: type.h1.fontFamily,
   },
   settingSubtitle: {
-    fontSize: Typography.sizes.sm,
+    ...type.small,
   },
   divider: {
     height: 1,
-    marginHorizontal: Spacing.md,
   },
   logoutButton: {
     marginTop: Spacing.lg,

@@ -43,17 +43,17 @@ export default function DashboardPage() {
         }
       />
 
-      <Card className="flex-row flex-wrap items-center gap-4 border-primary/20 bg-accent/60 p-5 sm:p-6">
-        <div className="flex size-11 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground">
+      <Card className="flex-row flex-wrap items-center gap-4 border-ai-line bg-ai-soft px-6 py-5 shadow-none">
+        <div className="flex size-12 shrink-0 items-center justify-center rounded-full bg-accent-solid text-on-accent">
           <Sparkles className="size-5" aria-hidden="true" />
         </div>
-        <div className="min-w-0 flex-1 basis-64">
-          <h2 className="text-lg font-semibold">Turn a chat into an invoice</h2>
-          <p className="text-sm text-muted-foreground">
+        <div className="flex min-w-0 flex-[1_1_320px] flex-col gap-1">
+          <h2 className="text-h3 font-bold">Turn a chat into an invoice</h2>
+          <p className="text-small text-fg-muted">
             Paste a WhatsApp or email conversation. The AI drafts the invoice and you check it before saving.
           </p>
         </div>
-        <Button asChild size="lg" className="w-full sm:w-auto">
+        <Button asChild className="w-full sm:w-auto">
           <Link href="/dashboard/extract">Extract from chat</Link>
         </Button>
       </Card>

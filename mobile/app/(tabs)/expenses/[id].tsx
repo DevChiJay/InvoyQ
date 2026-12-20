@@ -1,7 +1,14 @@
 import React from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, ActivityIndicator } from 'react-native';
+import {
+  View,
+  StyleSheet,
+  ScrollView,
+  TouchableOpacity,
+  ActivityIndicator,
+} from 'react-native';
+import { Text } from '@/components/ui/Text';
 import { Stack, router, useLocalSearchParams } from 'expo-router';
-import { Ionicons } from '@expo/vector-icons';
+import { Icon, type IconName } from "@/components/ui/Icon";
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '@/hooks/useTheme';
 import { useExpense, useDeleteExpense } from '@/hooks/useExpenses';
@@ -10,7 +17,7 @@ import { confirmDelete, showError } from '@/utils/alerts';
 import { formatCurrency, formatDate } from '@/utils/formatters';
 import { MIN_TOUCH_TARGET } from '@/constants/colors';
 
-const categoryIcons: Record<string, keyof typeof Ionicons.glyphMap> = {
+const categoryIcons: Record<string, IconName> = {
   'food-dining': 'restaurant',
   'transportation': 'car',
   'office-supplies': 'briefcase',
@@ -98,7 +105,7 @@ export default function ExpenseDetailScreen() {
             <TouchableOpacity onPress={handleBack} accessibilityRole="button"
                 accessibilityLabel="Go back"
                 style={styles.headerButton}>
-              <Ionicons name="arrow-back" size={24} color={colors.text} />
+              <Icon name="arrow-back" size={24} color={colors.text} />
             </TouchableOpacity>
           ),
           headerRight: () => (
@@ -106,12 +113,12 @@ export default function ExpenseDetailScreen() {
               <TouchableOpacity onPress={handleEdit} accessibilityRole="button"
                 accessibilityLabel="Edit expense"
                 style={styles.headerButton}>
-                <Ionicons name="pencil" size={22} color={colors.primaryText} />
+                <Icon name="pencil" size={22} color={colors.primaryText} />
               </TouchableOpacity>
               <TouchableOpacity onPress={handleDelete} accessibilityRole="button"
                 accessibilityLabel="Delete expense"
                 style={styles.headerButton}>
-                <Ionicons name="trash-outline" size={22} color={colors.errorText} />
+                <Icon name="trash-outline" size={22} color={colors.errorText} />
               </TouchableOpacity>
             </View>
           ),
@@ -133,7 +140,7 @@ export default function ExpenseDetailScreen() {
 
           <View style={styles.detailRow}>
             <View style={styles.detailIcon}>
-              <Ionicons name={categoryIcon} size={20} color={colors.primaryText} />
+              <Icon name={categoryIcon} size={20} color={colors.primaryText} />
             </View>
             <View style={styles.detailContent}>
               <Text style={[styles.detailLabel, { color: colors.textSecondary }]}>Category</Text>
@@ -143,7 +150,7 @@ export default function ExpenseDetailScreen() {
 
           <View style={styles.detailRow}>
             <View style={styles.detailIcon}>
-              <Ionicons name="calendar-outline" size={20} color={colors.primaryText} />
+              <Icon name="calendar-outline" size={20} color={colors.primaryText} />
             </View>
             <View style={styles.detailContent}>
               <Text style={[styles.detailLabel, { color: colors.textSecondary }]}>Date</Text>
@@ -155,7 +162,7 @@ export default function ExpenseDetailScreen() {
 
           <View style={styles.detailRow}>
             <View style={styles.detailIcon}>
-              <Ionicons name="cash-outline" size={20} color={colors.primaryText} />
+              <Icon name="cash-outline" size={20} color={colors.primaryText} />
             </View>
             <View style={styles.detailContent}>
               <Text style={[styles.detailLabel, { color: colors.textSecondary }]}>Currency</Text>
@@ -166,7 +173,7 @@ export default function ExpenseDetailScreen() {
           {expense.vendor && (
             <View style={styles.detailRow}>
               <View style={styles.detailIcon}>
-                <Ionicons name="business-outline" size={20} color={colors.primaryText} />
+                <Icon name="business-outline" size={20} color={colors.primaryText} />
               </View>
               <View style={styles.detailContent}>
                 <Text style={[styles.detailLabel, { color: colors.textSecondary }]}>Vendor</Text>

@@ -36,11 +36,9 @@ export function Logo({ href = "/", className, height = 40 }: LogoProps) {
         <circle cx="20" cy="32" r="8" fill="white" />
         <circle cx="20" cy="32" r="5.5" fill="#6366F1" />
         <path d="M 23 36 L 26 39" stroke="white" strokeWidth="2" strokeLinecap="round" />
+        {/* One word, as design/refresh/brand/invoyq-logo.svg: the Q follows "Invoy" with no gap whatever font renders it. */}
         <text x="48" y="38" fontFamily="Arial, sans-serif" fontSize="28" fontWeight="700" className="fill-foreground">
-          Invoy
-        </text>
-        <text x="128" y="38" fontFamily="Arial, sans-serif" fontSize="28" fontWeight="700" fill="#6366F1">
-          Q
+          Invoy<tspan fill="#6366F1">Q</tspan>
         </text>
         <text
           x="48"

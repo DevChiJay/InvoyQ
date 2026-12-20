@@ -1,29 +1,38 @@
-import React from 'react';
-import { TextInput, StyleSheet, TextInputProps } from 'react-native';
+import React, { useState } from 'react';
+import { StyleSheet, TextInputProps } from 'react-native';
+import { TextInput } from '@/components/ui/Text';
 import { useTheme } from '@/hooks/useTheme';
-import { BorderRadius, Spacing } from '@/constants/colors';
-import { Typography } from '@/constants/typography';
+import { radius, size, space, type } from '@/constants/theme';
+import { fieldToneStyle, type FieldTone } from './fieldTone';
 
 interface InputProps extends TextInputProps {
   error?: boolean;
+  /** AI-filled or "check this" styling (see fieldTone.ts). */
+  tone?: FieldTone;
 }
 
-export function Input({ error, style, ...props }: InputProps) {
+export function Input({ error, tone, style, onFocus, onBlur, ...props }: InputProps) {
   const { colors } = useTheme();
+  const [focused, setFocused] = useState(false);
 
   return (
     <TextInput
       accessibilityLabel={props.accessibilityLabel ?? props.placeholder}
+      onFocus={(e) => {
+        setFocused(true);
+        onFocus?.(e);
+      }}
+      onBlur={(e) => {
+        setFocused(false);
+        onBlur?.(e);
+      }}
       style={[
         styles.input,
-        {
-          backgroundColor: colors.inputBackground,
-          borderColor: error ? colors.error : colors.border,
-          color: colors.text,
-        },
+        fieldToneStyle(colors, { tone, error, focused }),
+        { color: colors.fg },
         style,
       ]}
-      placeholderTextColor={colors.textTertiary}
+      placeholderTextColor={colors.fgSubtle}
       {...props}
     />
   );
@@ -31,10 +40,9 @@ export function Input({ error, style, ...props }: InputProps) {
 
 const styles = StyleSheet.create({
   input: {
-    minHeight: 48,
-    borderWidth: 1,
-    borderRadius: BorderRadius.md,
-    paddingHorizontal: Spacing.md,
-    fontSize: Typography.sizes.md,
+    ...type.body,
+    minHeight: size.controlMd,
+    borderRadius: radius.md,
+    paddingHorizontal: space['4'],
   },
 });

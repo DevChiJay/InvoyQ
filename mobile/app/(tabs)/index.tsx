@@ -1,6 +1,5 @@
 import {
   View,
-  Text,
   ScrollView,
   TouchableOpacity,
   StyleSheet,
@@ -10,6 +9,7 @@ import {
   StatusBar,
   RefreshControl,
 } from "react-native";
+import { Text } from "@/components/ui/Text";
 import { useState, useRef } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { LinearGradient } from "expo-linear-gradient";
@@ -47,7 +47,8 @@ import { FAB } from "@/components/ui/FAB";
 import { useTabBarInset } from "@/hooks/useTabBarInset";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Typography } from "@/constants/typography";
-import { Ionicons } from "@expo/vector-icons";
+import { radius, space, type } from "@/constants/theme";
+import { Icon } from "@/components/ui/Icon";
 import { useEffect } from "react";
 import { useWelcome } from "@/hooks/useWelcome";
 import { WelcomeModal } from "@/components/onboarding/WelcomeModal";
@@ -192,12 +193,12 @@ export default function DashboardScreen() {
         {/* Header */}
         <View style={styles.header}>
           <View>
-            <Text style={[styles.greeting, { color: colors.textSecondary }]}>
+            <Text style={[styles.greeting, { color: colors.fgMuted }]}>
               Welcome back,
             </Text>
             <View style={styles.nameRow}>
-              <Text style={[styles.userName, { color: colors.text }]}>
-                {user?.full_name || "User"}!
+              <Text style={[styles.userName, { color: colors.fg }]}>
+                {user?.full_name || "User"}
               </Text>
               {isProActive(user) && <ProBadge />}
             </View>
@@ -207,11 +208,7 @@ export default function DashboardScreen() {
         {/* Stats Cards */}
         <View style={styles.statsSection}>
           <LinearGradient
-            colors={[
-              "rgba(99, 102, 241, 0.05)",
-              "rgba(99, 102, 241, 0.02)",
-              "transparent",
-            ]}
+            colors={["transparent", "transparent"]}
             start={{ x: 0, y: 0 }}
             end={{ x: 0, y: 1 }}
             style={styles.statsBackground}
@@ -225,22 +222,22 @@ export default function DashboardScreen() {
                 accessibilityLabel={`Total revenue ${formatCurrency(totalRevenue)}. Open invoices`}
               >
                 <GradientCard
-                  colors={[colors.primary, colors.primaryDark]}
+                  colors={[colors.accent, colors.accent]}
                   style={styles.statCard}
-                  shadowColor={colors.primary}
+                  solid
                 >
                   <View style={styles.statIconWrapper}>
-                    <Ionicons name="trending-up" size={26} color="#FFFFFF" />
+                    <Icon name="trending-up" size={22} color={colors.onAccent} />
                   </View>
                   <Text
-                    style={styles.statValue}
+                    style={[styles.statValue, { color: colors.onAccent }]}
                     numberOfLines={1}
                     adjustsFontSizeToFit
                     minimumFontScale={0.6}
                   >
                     {formatCurrency(totalRevenue)}
                   </Text>
-                  <Text style={styles.statLabel} numberOfLines={1} adjustsFontSizeToFit>
+                  <Text style={[styles.statLabel, { color: colors.onAccent }]} numberOfLines={1} adjustsFontSizeToFit>
                     Total Revenue
                   </Text>
                 </GradientCard>
@@ -254,22 +251,22 @@ export default function DashboardScreen() {
                 accessibilityLabel={`Total expenses ${formatCurrency(totalExpenses)}. Open expenses`}
               >
                 <GradientCard
-                  colors={[colors.error, "#DC2626"]}
+                  colors={[colors.danger, colors.danger]}
                   style={styles.statCard}
-                  shadowColor={colors.error}
+                  solid
                 >
                   <View style={styles.statIconWrapper}>
-                    <Ionicons name="trending-down" size={26} color="#FFFFFF" />
+                    <Icon name="trending-down" size={22} color={colors.onDanger} />
                   </View>
                   <Text
-                    style={styles.statValue}
+                    style={[styles.statValue, { color: colors.onDanger }]}
                     numberOfLines={1}
                     adjustsFontSizeToFit
                     minimumFontScale={0.6}
                   >
                     {formatCurrency(totalExpenses)}
                   </Text>
-                  <Text style={styles.statLabel} numberOfLines={1} adjustsFontSizeToFit>
+                  <Text style={[styles.statLabel, { color: colors.onDanger }]} numberOfLines={1} adjustsFontSizeToFit>
                     Total Expenses
                   </Text>
                 </GradientCard>
@@ -287,8 +284,8 @@ export default function DashboardScreen() {
                   <View style={styles.quickStatContent}>
                     <IconBadge
                       icon="document-text-outline"
-                      backgroundColor={colors.accentLight + "20"}
-                      iconColor={colors.accent}
+                      backgroundColor={colors.successSoft}
+                      iconColor={colors.successFg}
                       size={40}
                     />
                     <View style={styles.quickStatInfo}>
@@ -322,8 +319,8 @@ export default function DashboardScreen() {
                   <View style={styles.quickStatContent}>
                     <IconBadge
                       icon="people-outline"
-                      backgroundColor={colors.primaryLight + "20"}
-                      iconColor={colors.primaryText}
+                      backgroundColor={colors.accentSoft}
+                      iconColor={colors.accentFg}
                       size={40}
                     />
                     <View style={styles.quickStatInfo}>
@@ -357,8 +354,8 @@ export default function DashboardScreen() {
                   <View style={styles.quickStatContent}>
                     <IconBadge
                       icon="pricetag-outline"
-                      backgroundColor={colors.gold + "20"}
-                      iconColor={colors.gold}
+                      backgroundColor={colors.warningSoft}
+                      iconColor={colors.warningFg}
                       size={40}
                     />
                     <View style={styles.quickStatInfo}>
@@ -404,7 +401,7 @@ export default function DashboardScreen() {
                     { backgroundColor: colors.primarySoft },
                   ]}
                 >
-                  <Ionicons name="bar-chart" size={28} color={colors.primaryText} />
+                  <Icon name="bar-chart" size={28} color={colors.primaryText} />
                 </View>
                 <View style={styles.monthlyStatsText}>
                   <Text
@@ -422,7 +419,7 @@ export default function DashboardScreen() {
                   </Text>
                 </View>
               </View>
-              <Ionicons
+              <Icon
                 name="chevron-forward"
                 size={24}
                 color={colors.textSecondary}
@@ -502,7 +499,7 @@ export default function DashboardScreen() {
                   { backgroundColor: colors.warningLight },
                 ]}
               >
-                <Ionicons name="warning" size={24} color={colors.warningText} />
+                <Icon name="warning" size={24} color={colors.warningText} />
                 <View style={styles.alertText}>
                   <Text style={[styles.alertTitle, { color: colors.text }]}>
                     Low Stock Alert
@@ -517,7 +514,7 @@ export default function DashboardScreen() {
                     running low on stock
                   </Text>
                 </View>
-                <Ionicons
+                <Icon
                   name="chevron-forward"
                   size={20}
                   color={colors.textSecondary}
@@ -609,8 +606,8 @@ export default function DashboardScreen() {
                   <View style={styles.expenseInfo}>
                     <IconBadge
                       icon="receipt-outline"
-                      backgroundColor={colors.accentLight + "20"}
-                      iconColor={colors.accent}
+                      backgroundColor={colors.tealLight + "20"}
+                      iconColor={colors.teal}
                       size={32}
                     />
                     <View>
@@ -682,7 +679,7 @@ const styles = StyleSheet.create({
     minHeight: 150,
   },
   greeting: {
-    fontSize: Typography.sizes.md,
+    ...type.body,
   },
   nameRow: {
     flexDirection: "row",
@@ -690,42 +687,41 @@ const styles = StyleSheet.create({
     gap: Spacing.sm,
   },
   userName: {
-    fontSize: Typography.sizes["2xl"],
-    fontWeight: Typography.weights.bold,
-    marginTop: 2,
+    ...type.h1,
   },
   statsGrid: {
     flexDirection: "row",
     paddingHorizontal: Spacing.lg,
     paddingTop: Spacing.md,
-    gap: Spacing.md,
+    gap: space["3"],
   },
+  // v1.4: solid accent / danger totals, radius 20, 20/12 padding.
   statCard: {
     flex: 1,
     minHeight: 150,
     justifyContent: "flex-end",
+    borderRadius: radius.xl,
+    paddingVertical: space["5"],
+    paddingHorizontal: space["3"],
+    gap: space["3"],
   },
   statIconWrapper: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
     backgroundColor: "rgba(255, 255, 255, 0.2)",
     alignItems: "center",
     justifyContent: "center",
-    marginBottom: Spacing.sm,
   },
   statValue: {
-    fontSize: Typography.sizes.xl,
-    fontWeight: Typography.weights.bold,
+    ...type.moneyLg,
     color: "#FFFFFF",
-    marginTop: 2,
   },
   statLabel: {
-    fontSize: Typography.sizes.sm,
-    color: "rgba(255, 255, 255, 0.85)",
-    marginTop: 2,
-    fontWeight: Typography.weights.medium,
-    letterSpacing: 0.3,
+    ...type.small,
+    fontFamily: type.moneySm.fontFamily,
+    color: "#FFFFFF",
+    marginTop: -space["3"],
   },
   quickStats: {
     flexDirection: "row",
@@ -735,7 +731,8 @@ const styles = StyleSheet.create({
   },
   quickStatCard: {
     flex: 1,
-    padding: Spacing.sm,
+    paddingVertical: space["4"],
+    paddingHorizontal: space["2"],
   },
   quickStatContent: {
     alignItems: "center",
@@ -745,12 +742,11 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   quickStatValue: {
-    fontSize: Typography.sizes.xl,
-    fontWeight: Typography.weights.bold,
+    ...type.h1,
+    fontVariant: ["tabular-nums"],
   },
   quickStatLabel: {
-    fontSize: Typography.sizes.xs,
-    marginTop: 2,
+    ...type.small,
   },
   usageCard: {
     marginHorizontal: Spacing.lg,
@@ -761,7 +757,7 @@ const styles = StyleSheet.create({
     marginTop: Spacing.lg,
   },
   monthlyStatsCard: {
-    padding: Spacing.lg,
+    padding: space["4"],
   },
   monthlyStatsContent: {
     flexDirection: "row",
@@ -785,12 +781,10 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   monthlyStatsTitle: {
-    fontSize: Typography.sizes.md,
-    fontWeight: Typography.weights.bold,
-    marginBottom: 2,
+    ...type.h3,
   },
   monthlyStatsSubtitle: {
-    fontSize: Typography.sizes.sm,
+    ...type.small,
   },
   collectionCard: {
     margin: Spacing.lg,

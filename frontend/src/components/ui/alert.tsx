@@ -4,13 +4,20 @@ import { cva, type VariantProps } from "class-variance-authority"
 import { cn } from "@/lib/utils"
 
 const alertVariants = cva(
-  "relative w-full rounded-lg border p-4 [&>svg~*]:pl-7 [&>svg+div]:translate-y-[-3px] [&>svg]:absolute [&>svg]:left-4 [&>svg]:top-4 [&>svg]:text-foreground",
+  // v1.4 banners: 10px radius, soft fill + line border, 12/16 padding, icon in the status colour.
+  "relative w-full rounded-md border px-4 py-3 [&>svg~*]:pl-7 [&>svg+div]:translate-y-[-3px] [&>svg]:absolute [&>svg]:left-4 [&>svg]:top-3.5 [&>svg]:size-5 [&>svg]:text-foreground",
   {
     variants: {
       variant: {
-        default: "bg-background text-foreground",
+        default: "border-line bg-surface text-foreground",
         destructive:
-          "border-destructive/50 text-destructive dark:border-destructive [&>svg]:text-destructive",
+          "border-danger-line bg-danger-soft text-danger-fg [&>svg]:text-danger",
+        warning:
+          "border-warning-line bg-warning-soft text-warning-fg [&>svg]:text-warning-icon",
+        info: "border-info-line bg-info-soft text-info-fg [&>svg]:text-info",
+        success:
+          "border-success-line bg-success-soft text-success-fg [&>svg]:text-success-icon",
+        ai: "border-ai-line bg-ai-soft text-fg [&>svg]:text-ai-mark",
       },
     },
     defaultVariants: {

@@ -1,15 +1,15 @@
 import React, { useState } from "react";
 import {
   View,
-  Text,
   StyleSheet,
   ScrollView,
   TouchableOpacity,
   ActivityIndicator,
   Modal,
 } from "react-native";
+import { Text } from "@/components/ui/Text";
 import { Stack, router, useLocalSearchParams } from "expo-router";
-import { Ionicons } from "@expo/vector-icons";
+import { Icon } from "@/components/ui/Icon";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTheme } from "@/hooks/useTheme";
 import {
@@ -127,7 +127,7 @@ export default function ProductDetailScreen() {
                 accessibilityLabel="Edit product"
                 style={styles.headerButton}
               >
-                <Ionicons name="pencil" size={22} color={colors.primaryText} />
+                <Icon name="pencil" size={22} color={colors.primaryText} />
               </TouchableOpacity>
               <TouchableOpacity
                 onPress={handleDelete}
@@ -135,7 +135,7 @@ export default function ProductDetailScreen() {
                 accessibilityLabel="Delete product"
                 style={styles.headerButton}
               >
-                <Ionicons name="trash-outline" size={22} color={colors.errorText} />
+                <Icon name="trash-outline" size={22} color={colors.errorText} />
               </TouchableOpacity>
             </View>
           ),
@@ -261,7 +261,7 @@ export default function ProductDetailScreen() {
                 Adjust Quantity
               </Text>
               <TouchableOpacity onPress={() => setShowAdjustModal(false)}>
-                <Ionicons name="close" size={24} color={colors.text} />
+                <Icon name="close" size={24} color={colors.text} />
               </TouchableOpacity>
             </View>
 

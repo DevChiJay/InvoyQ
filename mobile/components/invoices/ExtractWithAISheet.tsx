@@ -1,7 +1,6 @@
 import { useState } from "react";
 import {
   View,
-  Text,
   Image,
   Modal,
   ScrollView,
@@ -11,7 +10,8 @@ import {
   Alert,
   StyleSheet,
 } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import { Text } from "@/components/ui/Text";
+import { Icon } from "@/components/ui/Icon";
 import * as ImagePicker from "expo-image-picker";
 import * as Clipboard from "expo-clipboard";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -159,7 +159,7 @@ export function ExtractWithAISheet({
         >
           <View style={[styles.header, { borderBottomColor: colors.border }]}>
             <View style={styles.headerTitle}>
-              <Ionicons name="sparkles" size={20} color={colors.primaryText} />
+              <Icon name="sparkles" size={20} color={colors.primaryText} />
               <Text style={[styles.title, { color: colors.text }]}>
                 Extract with AI
               </Text>
@@ -171,7 +171,7 @@ export function ExtractWithAISheet({
                 accessibilityLabel="Close"
                 onPress={close}
               >
-                <Ionicons name="close" size={24} color={colors.text} />
+                <Icon name="close" size={24} color={colors.text} />
               </TouchableOpacity>
             )}
           </View>
@@ -203,7 +203,7 @@ export function ExtractWithAISheet({
                 variant="outline"
                 size="sm"
                 icon={
-                  <Ionicons
+                  <Icon
                     name="clipboard-outline"
                     size={16}
                     color={colors.primaryText}
@@ -218,7 +218,7 @@ export function ExtractWithAISheet({
                 variant="outline"
                 size="sm"
                 icon={
-                  <Ionicons
+                  <Icon
                     name="image-outline"
                     size={16}
                     color={colors.primaryText}
@@ -255,7 +255,7 @@ export function ExtractWithAISheet({
                     accessibilityLabel="Remove screenshot"
                     onPress={() => setImage(null)}
                   >
-                    <Ionicons
+                    <Icon
                       name="close-circle"
                       size={22}
                       color={colors.textTertiary}

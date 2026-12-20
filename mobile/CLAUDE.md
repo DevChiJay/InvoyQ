@@ -17,7 +17,7 @@ npm run build:ios | build:android | build:all   # EAS builds (profiles in eas.js
 ```
 
 - There is **no test runner** (no Jest config or test files, despite `README.md` claiming Jest/RNTL). Verify by type-checking and running the app.
-- `npm run lint` works (ESLint 9 + `eslint-config-expo/flat`, config in `eslint.config.js`). It still reports 13 errors (all `react/no-unescaped-entities`) and ~78 warnings in older files; touched files must add none.
+- `npm run lint` works (ESLint 9 + `eslint-config-expo/flat`, config in `eslint.config.js`). It still reports 12 errors (all `react/no-unescaped-entities`) and ~78 warnings in older files; touched files must add none.
 - `npm run type-check` currently reports 7 errors that predate you. Compare against that baseline rather than expecting a clean run, and don't add to it.
 - `README.md` is a stale "implementation complete" summary; don't trust it. `../STANDARD-IMPLEMENTATION-FOR-NEW-APPS.md` (repo root) holds the UI conventions: always apply `useSafeAreaInsets()` bottom padding to ScrollViews/footers, wrap forms in `KeyboardAvoidingView` (`padding` on iOS, `height` on Android) with `keyboardShouldPersistTaps="handled"`.
 
@@ -39,7 +39,7 @@ npm run build:ios | build:android | build:all   # EAS builds (profiles in eas.js
 4. Screens in `app/` consume hooks, using `components/ui/*` (barrel `components/ui/index.ts`) and `utils/validation.ts` (Zod schemas) / `utils/formHelpers.ts` for forms.
 
 **Networking** (`services/api/client.ts`, `utils/queryClient.ts`, `utils/offline.ts`):
-- The request interceptor always attaches `X-Client-Platform: Platform.OS` (the backend records it as the account's `registration_source`), and `Authorization: Bearer` and `X-Device-Id` when a token exists. The response interceptor handles 401 by calling `/auth/refresh` with the stored refresh token, queueing concurrent requests behind a single in-flight refresh (`isRefreshing` / `failedQueue`), retrying them with the new token, and on failure clearing tokens and redirecting to login. Don't add a second refresh path.
+- The request interceptor always attaches `X-Client-Platform: Platform.OS` (the backend records it as the account's `registration_source`), and `Authorization: Bearer` and `X-Device-Id` when a token exists. The response interceptor handles 401 by calling `/auth/refresh` with the stored refresh token. Concurrent 401s all await one shared refresh promise (`services/api/refreshGate.ts`, single-flight; there is no callback queue, so a late 401 can't be left hanging), then retry with the new token; a 401 for a request sent with an older token just retries with the current one. On failure it clears tokens and redirects to login once. Don't add a second refresh path.
 - `queryClient` defaults to `networkMode: 'offlineFirst'` (serves cache, pauses fetches while offline), 5 min `staleTime`, no retry on 401/403 (queries) or any 4xx (mutations). `setupNetworkManager()` (called from the root layout) wires NetInfo into React Query's `onlineManager`. Offline is cache-only: there is no persisted query cache and no offline write queue (`STORAGE_KEYS.OFFLINE_QUEUE` is defined but unused).
 - Backend limit responses (HTTP 403 `{code: "limit_reached", ...}`) come back as ordinary axios errors, so retry is disabled for them via the 403 rule.
 
