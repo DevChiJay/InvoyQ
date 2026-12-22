@@ -16,7 +16,7 @@ const DOT: Record<StatusVariant, string> = {
 export function StatusBadge({ status, className }: { status: string; className?: string }) {
   const variant = getStatusVariant(status);
   return (
-    <Badge variant={variant} className={cn("capitalize", className)}>
+    <Badge variant={variant} className={className}>
       <span aria-hidden="true" className={cn("size-1.5 rounded-full", DOT[variant])} />
       {formatStatus(status)}
     </Badge>

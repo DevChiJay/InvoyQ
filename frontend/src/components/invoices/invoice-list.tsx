@@ -20,7 +20,7 @@ import { EmptyState } from "@/components/shared/empty-state";
 import { Money } from "@/components/shared/money";
 import { SortableHead } from "@/components/shared/sortable-head";
 import { StatusBadge } from "@/components/shared/status-badge";
-import { formatDate, invoiceClientName } from "@/lib/format";
+import { formatDate, invoiceClientName, invoiceStatus } from "@/lib/format";
 import type { Invoice, InvoiceListParams } from "@/types/api";
 
 interface InvoiceListProps {
@@ -262,7 +262,7 @@ export function InvoiceList({
                     <TableCell className="whitespace-nowrap text-fg-muted">{formatDate(invoice.issued_date)}</TableCell>
                     <TableCell className="whitespace-nowrap text-fg-muted">{formatDate(invoice.due_date)}</TableCell>
                     <TableCell>
-                      <StatusBadge status={invoice.status} />
+                      <StatusBadge status={invoiceStatus(invoice)} />
                     </TableCell>
                     <TableCell className="text-right">
                       <Money amount={invoice.total} currency={invoice.currency} className="money" />
@@ -305,7 +305,7 @@ export function InvoiceList({
                     </div>
                     <p className="truncate text-small text-fg-muted">{invoiceClientName(invoice)}</p>
                     <div className="mt-2 flex items-center justify-between gap-2">
-                      <StatusBadge status={invoice.status} />
+                      <StatusBadge status={invoiceStatus(invoice)} />
                       <span className="text-caption text-fg-muted">Due {formatDate(invoice.due_date)}</span>
                     </div>
                   </Link>

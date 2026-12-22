@@ -133,8 +133,65 @@ export interface Invoice {
   user_business_info: UserBusinessInfo | null; // NEW
   /** Populated by the API from client_id on list and detail responses. */
   client?: Pick<Client, "id" | "name" | "email"> | null;
+  // Online payments (read-only). Optional: the invoice generator builds previews without them.
+  amount_paid?: string; // Decimal as string
+  balance_due?: string; // Decimal as string
+  payment_state?: PaymentState;
+  paid_at?: string | null; // ISO datetime
+  /** Public pay link and its QR (PNG data URI); single-invoice responses only. */
+  pay_url?: string | null;
+  pay_qr?: string | null;
   created_at: string; // ISO datetime
   updated_at: string; // ISO datetime
+}
+
+export type PaymentState = "unpaid" | "part_paid" | "paid";
+
+/** GET /v1/payouts: the bank account invoice payments settle to. */
+export interface PayoutStatus {
+  available: boolean;
+  connected: boolean;
+  bank_code: string | null;
+  bank_name: string | null;
+  account_name: string | null;
+  account_last4: string | null;
+  fee_percent: string;
+  fee_cap: string; // naira
+  paystack_fee_text: string;
+  pro_removes_fee?: boolean;
+}
+
+export interface Bank {
+  name: string;
+  code: string;
+}
+
+export interface PaymentNotice {
+  reference: string;
+  invoice_id: string | null;
+  invoice_number: string;
+  amount: string;
+  currency: string;
+  paid_at: string;
+}
+
+/** What the public pay page may see of an invoice (GET /v1/pay/{token}). */
+export interface PublicInvoice {
+  business_name: string;
+  business_logo_url: string | null;
+  number: string;
+  issued_date: string | null;
+  due_date: string | null;
+  currency: string;
+  items: Array<{ description: string; quantity: string; amount: string }>;
+  total: string;
+  amount_paid: string;
+  balance_due: string;
+  payment_state: PaymentState;
+  paid_at: string | null;
+  cancelled: boolean;
+  payable: boolean;
+  needs_email: boolean;
 }
 
 export interface ProductItemReference {

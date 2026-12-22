@@ -10,18 +10,19 @@ import {
 } from "@/lib/hooks/use-invoices";
 import { useClient } from "@/lib/hooks/use-clients";
 import { useSendReminder } from "@/lib/hooks/use-payments";
-import { Card, CardContent } from "@/components/ui/card";
+import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { PayLinkCard } from "@/components/invoices/pay-link-card";
 import { InvoicePreview } from "@/components/invoices/invoice-preview";
 import { PageHeader } from "@/components/shared/page-header";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { EmptyState } from "@/components/shared/empty-state";
 import { BellRing, FileQuestion, Mail, MessageCircle, Pencil, Trash2, ArrowLeft } from "lucide-react";
 import Link from "next/link";
-import { formatRelativeDate } from "@/lib/format";
+import { formatRelativeDate, invoiceStatus } from "@/lib/format";
 import { whatsAppShareUrl } from "@/lib/share";
 import { toast } from "sonner";
 
@@ -139,7 +140,10 @@ export default function InvoiceDetailPage() {
         title={
           <span className="flex flex-wrap items-center gap-3">
             {invoice.number}
-            <StatusBadge status={invoice.status} className="font-sans text-xs" />
+            <StatusBadge
+              status={invoiceStatus(invoice)}
+              className="font-sans text-xs"
+            />
           </span>
         }
         description={
@@ -200,6 +204,8 @@ export default function InvoiceDetailPage() {
           </>
         }
       />
+
+      <PayLinkCard invoice={invoice} />
 
       <InvoicePreview invoice={invoice} client={client} />
 

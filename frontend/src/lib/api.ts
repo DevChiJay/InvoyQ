@@ -42,6 +42,10 @@ import type {
   BulkProRequest,
   BulkProResponse,
   AdminUserInvoicesResponse,
+  Bank,
+  PaymentNotice,
+  PayoutStatus,
+  PublicInvoice,
 } from "@/types/api";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
@@ -70,11 +74,11 @@ api.interceptors.request.use(
 
 let isRefreshing = false;
 let failedQueue: Array<{
-  resolve: (value?: any) => void;
-  reject: (reason?: any) => void;
+  resolve: (value?: unknown) => void;
+  reject: (reason?: unknown) => void;
 }> = [];
 
-const processQueue = (error: any, token: string | null = null) => {
+const processQueue = (error: unknown, token: string | null = null) => {
   failedQueue.forEach((prom) => {
     if (error) {
       prom.reject(error);
@@ -372,6 +376,33 @@ export const paymentsAPI = {
     ),
 };
 
+/** Settings › Get paid, and the dashboard's "Payment received" notices. */
+export const payoutsAPI = {
+  get: () => api.get<PayoutStatus>("/v1/payouts"),
+  banks: () => api.get<{ items: Bank[] }>("/v1/payouts/banks"),
+  resolve: (bank_code: string, account_number: string) =>
+    api.post<{ account_name: string }>("/v1/payouts/resolve", { bank_code, account_number }),
+  connect: (data: { bank_code: string; account_number: string; account_name: string }) =>
+    api.put<PayoutStatus>("/v1/payouts", data),
+  disconnect: () => api.delete<PayoutStatus>("/v1/payouts"),
+  notices: () => api.get<{ items: PaymentNotice[] }>("/v1/payouts/notices"),
+  noticesSeen: (references: string[]) => api.post("/v1/payouts/notices/seen", { references }),
+};
+
+/** Public pay page. Plain axios: customers have no login, and a stored token must not be sent. */
+const payUrl = (token: string, path = "") => `${API_URL}/v1/pay/${encodeURIComponent(token)}${path}`;
+export const payAPI = {
+  get: (token: string) => axios.get<PublicInvoice>(payUrl(token)),
+  opened: (token: string) => axios.post(payUrl(token, "/opened")),
+  checkout: (token: string, email?: string) =>
+    axios.post<{ authorization_url: string }>(payUrl(token, "/checkout"), { email }),
+  status: (token: string, reference: string) =>
+    axios.get<{ result: "success" | "pending" | "failed" | "mismatch"; invoice: PublicInvoice }>(
+      payUrl(token, "/status"),
+      { params: { reference } },
+    ),
+};
+
 // Products API (NEW)
 export const productsAPI = {
   getAll: (params?: {
@@ -492,15 +523,11 @@ export interface ContactResponse {
 export const sendContactMessage = async (
   data: ContactRequest,
 ): Promise<ContactResponse> => {
-  try {
-    const response = await axios.post<ContactResponse>(
-      "https://apihq.store/v1/contact",
-      data,
-    );
-    return response.data;
-  } catch (error: any) {
-    throw error;
-  }
+  const response = await axios.post<ContactResponse>(
+    "https://apihq.store/v1/contact",
+    data,
+  );
+  return response.data;
 };
 
 // Admin API - requires admin authentication

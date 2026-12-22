@@ -116,6 +116,7 @@ export const getStatusVariant = (status: string): StatusVariant => {
     case 'sent':
       return 'info';
     case 'pending':
+    case 'part_paid':
       return 'warning';
     case 'overdue':
     case 'failed':
@@ -138,8 +139,13 @@ export const formatDate = (dateString: string | undefined | null): string => {
  * Get display text for invoice status
  */
 export const formatStatus = (status: string): string => {
-  return status.charAt(0).toUpperCase() + status.slice(1);
+  const text = status.replace(/_/g, '-'); // part_paid -> Part-paid
+  return text.charAt(0).toUpperCase() + text.slice(1);
 };
+
+/** Status to show for an invoice: part-paid stands in for draft/sent, but never hides overdue. */
+export const invoiceStatus = (invoice: { status: string; payment_state?: string }): string =>
+  invoice.payment_state === 'part_paid' && invoice.status !== 'overdue' ? 'part_paid' : invoice.status;
 
 /** Display name for an invoice's client; the API populates `client` from `client_id`. */
 export const invoiceClientName = (invoice: { client?: { name?: string } | null }): string =>
