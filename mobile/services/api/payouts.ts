@@ -13,9 +13,9 @@ export const payoutsApi = {
   banks: async (): Promise<Bank[]> =>
     (await apiClient.get<{ items: Bank[] }>("/payouts/banks")).data.items,
 
-  resolve: async (bank_code: string, account_number: string): Promise<string> =>
+  resolve: async (bank_code: string, account_number: string): Promise<string | null> =>
     (
-      await apiClient.post<{ account_name: string }>("/payouts/resolve", {
+      await apiClient.post<{ account_name: string | null }>("/payouts/resolve", {
         bank_code,
         account_number,
       })

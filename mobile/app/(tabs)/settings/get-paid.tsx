@@ -30,7 +30,7 @@ import {
   useResolveAccount,
 } from "@/hooks/usePayouts";
 import { useTheme } from "@/hooks/useTheme";
-import type { PayoutStatus } from "@/types/payouts";
+import type { PayoutAccount, PayoutStatus } from "@/types/payouts";
 import { showError, showSuccess } from "@/utils/alerts";
 
 function errorText(error: unknown, fallback: string): string {
@@ -48,6 +48,8 @@ export default function GetPaidScreen() {
   const payouts = usePayouts();
   const [changing, setChanging] = useState(false);
   const status = payouts.data;
+  const account = status?.account;
+  const editing = changing || (!account && status?.status !== "pending");
 
   return (
     <KeyboardAvoidingView
@@ -77,13 +79,16 @@ export default function GetPaidScreen() {
             <Text style={[styles.body, { color: colors.fgMuted }]}>
               Clients pay your invoices online and the money goes to this bank account.
             </Text>
-            {status.connected && !changing ? (
-              <Connected status={status} onChange={() => setChanging(true)} />
-            ) : (
+            <RequestNotice status={status} />
+            {editing ? (
               <ConnectForm
                 onDone={() => setChanging(false)}
                 onCancel={changing ? () => setChanging(false) : undefined}
               />
+            ) : account ? (
+              <Connected account={account} onChange={() => setChanging(true)} />
+            ) : (
+              <Button title="Change details" variant="outline" onPress={() => setChanging(true)} />
             )}
             <Fees status={status} />
           </>
@@ -93,14 +98,57 @@ export default function GetPaidScreen() {
   );
 }
 
-function Connected({ status, onChange }: { status: PayoutStatus; onChange: () => void }) {
+/** Details we already have: waiting for approval, or sent back with a reason. */
+function RequestNotice({ status }: { status: PayoutStatus }) {
+  const { colors } = useTheme();
+  const { request, account } = status;
+  if ((request?.status ?? status.status) === "needs_fixing") {
+    return (
+      <View
+        style={[
+          styles.box,
+          styles.notice,
+          { backgroundColor: colors.warningSoft, borderColor: colors.warningLine },
+        ]}
+      >
+        <Icon name="warning" size={20} color={colors.warning} />
+        <View style={styles.flex}>
+          <Text style={[styles.label, { color: colors.warningFg }]}>
+            Your bank details need fixing
+          </Text>
+          <Text style={[styles.body, { color: colors.warningFg }]}>{status.reason}</Text>
+          {account && (
+            <Text style={[styles.small, { color: colors.warningFg }]}>
+              Payments keep going to your current account.
+            </Text>
+          )}
+        </View>
+      </View>
+    );
+  }
+  if (!request) return null;
+  return (
+    <Card style={styles.group}>
+      <Text style={[styles.label, { color: colors.fg }]}>
+        {account
+          ? "We're checking your new account. Payments go to your current one until it's ready."
+          : "We're setting up your payouts. This usually takes one business day."}
+      </Text>
+      <Text style={[styles.body, { color: colors.fgMuted }]}>
+        {request.account_name}, {request.bank_name}, account ending {request.account_last4}
+      </Text>
+    </Card>
+  );
+}
+
+function Connected({ account, onChange }: { account: PayoutAccount; onChange: () => void }) {
   const { colors } = useTheme();
   const disconnect = useDisconnectPayouts();
 
   const confirmDisconnect = () =>
     Alert.alert(
       "Disconnect your account?",
-      "Clients won't be able to pay from links you've already shared. You can connect again at any time.",
+      "Clients won't be able to pay from links you've already shared. To start again, you'll send your bank details for a new check.",
       [
         { text: "Keep it", style: "cancel" },
         {
@@ -118,9 +166,9 @@ function Connected({ status, onChange }: { status: PayoutStatus; onChange: () =>
   return (
     <Card style={styles.group}>
       <View>
-        <Text style={[styles.heading, { color: colors.fg }]}>{status.account_name}</Text>
+        <Text style={[styles.heading, { color: colors.fg }]}>{account.account_name}</Text>
         <Text style={[styles.body, { color: colors.fgMuted }]}>
-          {status.bank_name}, account ending {status.account_last4}
+          {account.bank_name}, account ending {account.account_last4}
         </Text>
       </View>
       <View style={styles.inline}>
@@ -149,7 +197,10 @@ function ConnectForm({ onDone, onCancel }: { onDone: () => void; onCancel?: () =
   // What the switch was turned on for: another account turns it off by itself.
   const [confirmedFor, setConfirmedFor] = useState<string | null>(null);
   const resolved = useResolveAccount(bankCode, accountNumber);
-  const name = resolved.data;
+  // null: Paystack's lookup isn't working, so the name is typed and checked by a person
+  const lookupDown = resolved.data === null && !resolved.isFetching;
+  const [typedName, setTypedName] = useState("");
+  const name = lookupDown ? typedName.trim() : resolved.data;
   const key = `${bankCode}:${accountNumber}:${name}`;
   const confirmed = Boolean(name) && confirmedFor === key;
 
@@ -168,12 +219,17 @@ function ConnectForm({ onDone, onCancel }: { onDone: () => void; onCancel?: () =
     connect.mutate(
       { bank_code: bankCode, account_number: accountNumber, account_name: name },
       {
-        onSuccess: () => {
+        onSuccess: (data) => {
           onDone();
-          showSuccess("You're set to get paid. Unpaid invoices now have a pay link.");
+          showSuccess(
+            data.request ? "Details sent. We'll take it from here." : "You're set to get paid.",
+          );
         },
-        onError: (error) =>
-          showError(errorText(error, "Your account couldn't be saved. Please try again.")),
+        onError: (error) => {
+          showError(errorText(error, "Your details couldn't be sent. Please try again."));
+          // The name is different now
+          if (isAxiosError(error) && error.response?.status === 409) void resolved.refetch();
+        },
       },
     );
   };
@@ -216,14 +272,33 @@ function ConnectForm({ onDone, onCancel }: { onDone: () => void; onCancel?: () =
           <Text style={[styles.small, { color: colors.fgMuted }]}>Checking the account name...</Text>
         </View>
       )}
+      {lookupDown && (
+        <FormField
+          label="Account name"
+          hint="We couldn't look the name up just now. Type it exactly as your bank has it."
+        >
+          <Input
+            value={typedName}
+            onChangeText={setTypedName}
+            autoComplete="off"
+            autoCapitalize="words"
+            maxLength={200}
+          />
+        </FormField>
+      )}
       {name && !resolved.isFetching && (
         <View style={[styles.group, styles.spaced]} accessibilityLiveRegion="polite">
-          <View
-            style={[styles.box, { backgroundColor: colors.accentSoft, borderColor: colors.accent }]}
-          >
-            <Text style={[styles.small, { color: colors.fgMuted }]}>Account name</Text>
-            <Text style={[styles.name, { color: colors.fg }]}>{name}</Text>
-          </View>
+          {!lookupDown && (
+            <View
+              style={[
+                styles.box,
+                { backgroundColor: colors.accentSoft, borderColor: colors.accent },
+              ]}
+            >
+              <Text style={[styles.small, { color: colors.fgMuted }]}>Account name</Text>
+              <Text style={[styles.name, { color: colors.fg }]}>{name}</Text>
+            </View>
+          )}
           <View
             style={[
               styles.box,
@@ -233,7 +308,7 @@ function ConnectForm({ onDone, onCancel }: { onDone: () => void; onCancel?: () =
           >
             <Icon name="warning" size={20} color={colors.warning} />
             <Text style={[styles.small, styles.flex, { color: colors.warningFg }]}>
-              Check this name carefully. Money sent to a wrong account can&apos;t be recovered by
+              Check these details carefully. Money sent to a wrong account can&apos;t be recovered by
               Paystack or InvoyQ.
             </Text>
           </View>
@@ -253,7 +328,7 @@ function ConnectForm({ onDone, onCancel }: { onDone: () => void; onCancel?: () =
 
       <View style={styles.group}>
         <Button
-          title="Save account"
+          title="Send details"
           onPress={save}
           disabled={!confirmed}
           loading={connect.isPending}
@@ -296,6 +371,7 @@ const styles = StyleSheet.create({
   spaced: { marginBottom: space["4"] },
   flex: { flex: 1 },
   box: { borderWidth: 1, borderRadius: radius.md, padding: space["3"] },
+  notice: { flexDirection: "row", gap: space["2"] },
   confirm: { minHeight: size.tapMin },
   heading: { ...type.h3 },
   name: { ...type.h2 },

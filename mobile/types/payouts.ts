@@ -1,11 +1,21 @@
+export type PayoutState = "not_set_up" | "pending" | "active" | "needs_fixing";
+
+export interface PayoutAccount {
+  bank_name: string;
+  account_name: string;
+  account_last4: string;
+}
+
 /** GET /payouts: the bank account invoice payments settle to. */
 export interface PayoutStatus {
   available: boolean;
-  connected: boolean;
-  bank_code: string | null;
-  bank_name: string | null;
-  account_name: string | null;
-  account_last4: string | null;
+  status: PayoutState;
+  /** What needs fixing, when the status or the request says so. */
+  reason: string | null;
+  /** Where payments go now; null unless the status is "active". */
+  account: PayoutAccount | null;
+  /** Details waiting for approval. With an active account, this is a bank change. */
+  request: (PayoutAccount & { status: "pending" | "needs_fixing" }) | null;
   fee_percent: string;
   fee_cap: string; // naira
   paystack_fee_text: string;

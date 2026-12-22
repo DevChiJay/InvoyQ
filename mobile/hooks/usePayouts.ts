@@ -26,7 +26,8 @@ export function useBanks(enabled: boolean) {
   });
 }
 
-/** Paystack's name for a bank + account number. Runs once the number has all 10 digits. */
+/** Paystack's name for a bank + account number, or null when its lookup isn't working and the user
+ * must type the name. Runs once the number has all 10 digits. */
 export function useResolveAccount(bankCode: string, accountNumber: string) {
   return useQuery({
     queryKey: ["payout-resolve", bankCode, accountNumber],

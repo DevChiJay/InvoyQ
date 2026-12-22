@@ -95,7 +95,7 @@ export function PayLinkCard({ invoice }: { invoice: InvoiceOut }) {
 
   const canConnect =
     payouts?.available &&
-    !payouts.connected &&
+    payouts.status === "not_set_up" &&
     invoice.currency === "NGN" &&
     invoice.status !== "cancelled";
   if (!canConnect) return null;
