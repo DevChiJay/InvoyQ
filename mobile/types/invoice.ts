@@ -27,6 +27,16 @@ export interface InvoiceOut {
   items: InvoiceItemOut[];
   client: ClientOut | null;
   user_business_info: UserBusinessInfo | null;
+  /** A link the user typed in themselves; `pay_url` is InvoyQ's own. */
+  payment_link?: string | null;
+  // Online payments (read-only). Optional so a backend without them still works.
+  amount_paid?: string;
+  balance_due?: string;
+  payment_state?: "unpaid" | "part_paid" | "paid";
+  paid_at?: string | null;
+  /** Public pay link and its QR (PNG data URI); single-invoice responses only. */
+  pay_url?: string | null;
+  pay_qr?: string | null;
   created_at: string;
   updated_at: string;
 }

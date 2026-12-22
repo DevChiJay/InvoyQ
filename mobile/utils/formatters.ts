@@ -90,3 +90,9 @@ export function getInitials(name: string): string {
   
   return (parts[0].charAt(0) + parts[parts.length - 1].charAt(0)).toUpperCase();
 }
+
+/** Status chip text for an invoice: part-paid stands in for draft/sent, but never hides overdue. */
+export function invoiceStatusLabel(invoice: { status: string; payment_state?: string }): string {
+  const partPaid = invoice.payment_state === 'part_paid' && invoice.status !== 'overdue';
+  return partPaid ? 'PART-PAID' : invoice.status.toUpperCase();
+}

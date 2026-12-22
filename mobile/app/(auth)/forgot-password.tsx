@@ -76,7 +76,7 @@ export default function ForgotPasswordScreen() {
             </Text>
 
             <Text style={[styles.successMessage, { color: colors.textSecondary }]}>
-              We've sent a password reset link to{' '}
+              We&apos;ve sent a password reset link to{' '}
               <Text style={{ fontWeight: '600', color: colors.text }}>{email}</Text>
             </Text>
 
@@ -95,7 +95,7 @@ export default function ForgotPasswordScreen() {
               style={styles.linkContainer}
             >
               <Text style={[styles.linkText, { color: colors.textSecondary }]}>
-                Didn't receive the email?{' '}
+                Didn&apos;t receive the email?{' '}
                 <Text style={{ color: colors.primaryText, fontWeight: '600' }}>Resend</Text>
               </Text>
             </TouchableOpacity>
@@ -122,7 +122,7 @@ export default function ForgotPasswordScreen() {
           <Icon name="lock-closed-outline" size={48} color={colors.primaryText} />
           <Text style={[styles.title, { color: colors.text }]}>Forgot Password?</Text>
           <Text style={[styles.subtitle, { color: colors.textSecondary }]}>
-            Enter your email and we'll send you a link to reset your password
+            Enter your email and we&apos;ll send you a link to reset your password
           </Text>
         </View>
 

@@ -294,6 +294,31 @@ export const generateInvoiceHTML = (invoice: InvoiceOut): string => {
             color: #000000;
           }
           
+          .pay-section {
+            display: flex;
+            align-items: center;
+            gap: 15px;
+            border: 2px solid #000000;
+            padding: 15px;
+            border-radius: 8px;
+            margin-bottom: 15px;
+            color: #000000;
+            text-decoration: none;
+            page-break-inside: avoid;
+          }
+          
+          .pay-section img {
+            width: 110px;
+            height: 110px;
+            flex-shrink: 0;
+          }
+          
+          .pay-url {
+            font-size: 15px;
+            text-decoration: underline;
+            word-break: break-all;
+          }
+          
           .notes-section {
             border: 2px solid #000000;
             padding: 15px;
@@ -538,7 +563,36 @@ export const generateInvoiceHTML = (invoice: InvoiceOut): string => {
               <span class="total-label">Total</span>
               <span class="total-value">${formatCurrency(total, invoice.currency)}</span>
             </div>
+            ${
+              invoice.payment_state === "part_paid"
+                ? `
+            <div class="total-row">
+              <span class="total-label">Paid</span>
+              <span class="total-value">${formatCurrency(invoice.amount_paid || "0", invoice.currency)}</span>
+            </div>
+            <div class="total-row">
+              <span class="total-label">Balance due</span>
+              <span class="total-value">${formatCurrency(invoice.balance_due || "0", invoice.currency)}</span>
+            </div>
+            `
+                : ""
+            }
           </div>
+          
+          <!-- Pay online -->
+          ${
+            invoice.pay_url
+              ? `
+          <a class="pay-section" href="${invoice.pay_url}">
+            ${invoice.pay_qr ? `<img src="${invoice.pay_qr}" alt="QR code to pay this invoice" />` : ""}
+            <div>
+              <div class="notes-title">Pay securely online</div>
+              <div class="pay-url">${invoice.pay_url}</div>
+            </div>
+          </a>
+          `
+              : ""
+          }
           
           <!-- Notes -->
           ${

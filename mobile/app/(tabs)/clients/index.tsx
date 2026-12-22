@@ -146,8 +146,8 @@ export default function ClientsScreen() {
             accessibilityLabel={`Client ${item.name}`}
             onPress={() =>
               router.push({
-                pathname: `/clients/${item.id}`,
-                params: { from: "list" },
+                pathname: "/clients/[id]",
+                params: { id: item.id, from: "list" },
               })
             }
           >

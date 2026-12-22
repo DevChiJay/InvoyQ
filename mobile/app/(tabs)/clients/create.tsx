@@ -65,7 +65,10 @@ export default function CreateClientScreen() {
       const sanitized = sanitizeFormData(formData);
       const formatted = formatFormData(sanitized);
 
-      const newClient = await createClient.mutateAsync(formatted);
+      const newClient = await createClient.mutateAsync({
+        ...formatted,
+        name: sanitized.name,
+      });
       router.replace(`/clients/${newClient.id}`);
     } catch (error: any) {
       showError(error.response?.data?.detail || "Failed to create client");

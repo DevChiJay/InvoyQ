@@ -33,7 +33,7 @@ export default function EmailSentScreen() {
           </Text>
 
           <Text style={[styles.message, { color: colors.textSecondary }]}>
-            We've sent a verification link to{' '}
+            We&apos;ve sent a verification link to{' '}
             <Text style={{ fontWeight: Typography.weights.semibold }}>
               {email || 'your email address'}
             </Text>
@@ -43,7 +43,7 @@ export default function EmailSentScreen() {
           <View style={styles.infoBox}>
             <Icon name="information-circle-outline" size={20} color={colors.primaryText} />
             <Text style={[styles.infoText, { color: colors.textSecondary }]}>
-              Don't forget to check your spam folder if you don't see the email.
+              Don&apos;t forget to check your spam folder if you don&apos;t see the email.
             </Text>
           </View>
 

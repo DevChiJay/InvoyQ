@@ -182,6 +182,14 @@ export default function SettingsScreen() {
           onPress={() => router.push("/settings/business")}
           colors={colors}
         />
+        <View style={[styles.divider, { backgroundColor: colors.border }]} />
+        <SettingItem
+          icon="cash-outline"
+          title="Get paid"
+          subtitle="The bank account your clients pay into"
+          onPress={() => router.push("/settings/get-paid")}
+          colors={colors}
+        />
       </Card>
 
       <Text style={[styles.sectionTitle, { color: colors.fgMuted }]}>

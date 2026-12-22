@@ -31,10 +31,12 @@ import {
 } from "@/hooks/useProducts";
 import { useClients, useClientStats, CLIENT_KEYS } from "@/hooks/useClients";
 import { USAGE_KEYS } from "@/hooks/useUsage";
+import { PAYOUT_KEYS } from "@/hooks/usePayouts";
 import { UsageCard } from "@/components/ui/UsageCard";
+import { PaymentNotices } from "@/components/ui/PaymentNotices";
 import { ProBadge } from "@/components/ui/ProBadge";
 import { isProActive } from "@/utils/plan";
-import { formatCurrency, formatDate } from "@/utils/formatters";
+import { formatCurrency, formatDate, invoiceStatusLabel } from "@/utils/formatters";
 import { router, useNavigation } from "expo-router";
 import { useTheme } from "@/hooks/useTheme";
 import { GradientCard } from "@/components/ui/GradientCard";
@@ -76,6 +78,7 @@ export default function DashboardScreen() {
           PRODUCT_KEYS.all,
           CLIENT_KEYS.all,
           USAGE_KEYS.all,
+          PAYOUT_KEYS.notices,
         ].map((queryKey) => queryClient.refetchQueries({ queryKey })),
       );
     } finally {
@@ -204,6 +207,8 @@ export default function DashboardScreen() {
             </View>
           </View>
         </View>
+
+        <PaymentNotices style={styles.paymentNotices} />
 
         {/* Stats Cards */}
         <View style={styles.statsSection}>
@@ -563,7 +568,7 @@ export default function DashboardScreen() {
                       {formatCurrency(invoice.total || "0", invoice.currency)}
                     </Text>
                     <Badge
-                      label={invoice.status.toUpperCase()}
+                      label={invoiceStatusLabel(invoice)}
                       variant={
                         invoice.status === "paid"
                           ? "success"
@@ -667,6 +672,10 @@ const styles = StyleSheet.create({
   header: {
     padding: Spacing.lg,
     paddingBottom: Spacing.md,
+  },
+  paymentNotices: {
+    marginHorizontal: Spacing.lg,
+    marginBottom: Spacing.sm,
   },
   statsSection: {
     overflow: "hidden",

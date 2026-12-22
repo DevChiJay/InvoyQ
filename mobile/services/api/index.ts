@@ -6,4 +6,5 @@ export * from './products';
 export * from './invoices';
 export * from './expenses';
 export * from './usage';
+export * from './payouts';
 export * from './extraction';

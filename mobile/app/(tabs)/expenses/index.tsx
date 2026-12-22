@@ -171,8 +171,8 @@ export default function ExpensesScreen() {
 
   const handleExpensePress = (id: string) => {
     router.push({
-      pathname: `/expenses/${id}`,
-      params: { from: "list" },
+      pathname: "/expenses/[id]",
+      params: { id, from: "list" },
     });
   };
 

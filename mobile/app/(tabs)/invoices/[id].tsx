@@ -8,6 +8,7 @@ import {
   FlatList,
   Platform,
   Alert,
+  Linking,
 } from 'react-native';
 import { Text } from '@/components/ui/Text';
 import { Stack, router, useLocalSearchParams } from 'expo-router';
@@ -17,9 +18,12 @@ import * as Sharing from 'expo-sharing';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '@/hooks/useTheme';
 import { useInvoice, useDeleteInvoice, useUpdateInvoice, useSendInvoiceEmail } from '@/hooks/useInvoices';
-import { Card, ErrorState } from '@/components/ui';
+import { Button, Card, ErrorState } from '@/components/ui';
+import { PayLinkCard } from '@/components/invoices/PayLinkCard';
+import { useAppActive } from '@/hooks/useAppActive';
+import { whatsAppShareUrl } from '@/utils/share';
 import { confirmDelete, showError, confirmAction } from '@/utils/alerts';
-import { formatCurrency, formatDate } from '@/utils/formatters';
+import { formatCurrency, formatDate, invoiceStatusLabel } from '@/utils/formatters';
 import { generateInvoiceHTML } from '@/utils/invoicePrint';
 import { MIN_TOUCH_TARGET } from '@/constants/colors';
 
@@ -66,6 +70,8 @@ export default function InvoiceDetailScreen() {
   const updateInvoice = useUpdateInvoice();
   const sendInvoiceEmail = useSendInvoiceEmail();
   const [isPrinting, setIsPrinting] = useState(false);
+  // The client may have paid while the app was in the background
+  useAppActive(() => void refetch());
 
   const handleBack = () => {
     if (from === 'dashboard') {
@@ -111,7 +117,8 @@ export default function InvoiceDetailScreen() {
   };
 
   const handleSend = () => {
-    if (!invoice?.client?.email) {
+    const email = invoice?.client?.email;
+    if (!email) {
       Alert.alert(
         'No Email Address',
         'This client does not have an email address. Please add one before sending.',
@@ -122,14 +129,14 @@ export default function InvoiceDetailScreen() {
 
     confirmAction(
       'Send Invoice',
-      `Send this invoice to ${invoice.client.email}?`,
+      `Send this invoice to ${email}?`,
       'Send',
       async () => {
         try {
           await sendInvoiceEmail.mutateAsync({ id });
           Alert.alert(
             'Success',
-            `Invoice sent successfully to ${invoice.client.email}`,
+            `Invoice sent successfully to ${email}`,
             [{ text: 'OK' }]
           );
         } catch (error: any) {
@@ -139,6 +146,11 @@ export default function InvoiceDetailScreen() {
     );
   };
 
+
+  const handleWhatsApp = () => {
+    if (!invoice) return;
+    Linking.openURL(whatsAppShareUrl(invoice)).catch(() => showError("Couldn't open WhatsApp"));
+  };
 
   const handlePrint = async () => {
     if (!invoice) return;
@@ -255,7 +267,7 @@ export default function InvoiceDetailScreen() {
       <ScrollView style={styles.content} contentContainerStyle={{ paddingBottom: Math.max(insets.bottom + 80, 96) }} showsVerticalScrollIndicator={false}>
         {/* Status Badge */}
         <View style={[styles.statusBadge, { backgroundColor: statusBgColor }]}>
-          <Text style={[styles.statusText, { color: statusColor }]}>{invoice.status.toUpperCase()}</Text>
+          <Text style={[styles.statusText, { color: statusColor }]}>{invoiceStatusLabel(invoice)}</Text>
         </View>
 
         {/* Total Amount Card */}
@@ -265,6 +277,18 @@ export default function InvoiceDetailScreen() {
             {formatCurrency(parseFloat(invoice.total || '0'), invoice.currency)}
           </Text>
         </Card>
+
+        <PayLinkCard invoice={invoice} />
+
+        {invoice.status !== 'cancelled' && (
+          <Button
+            title="Share on WhatsApp"
+            onPress={handleWhatsApp}
+            variant="outline"
+            style={styles.card}
+            icon={<Icon name="share-outline" size={20} color={colors.accentFg} />}
+          />
+        )}
 
         {/* Client Info Card */}
         {invoice.client && (

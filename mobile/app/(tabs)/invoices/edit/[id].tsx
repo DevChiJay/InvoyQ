@@ -100,7 +100,7 @@ export default function EditInvoiceScreen() {
     }
   }, [invoice]);
 
-  const handleChange = (field: string, value: string | Date) => {
+  const handleChange = (field: string, value: string | number | Date) => {
     setFormData((prev) => ({ ...prev, [field]: value }));
     if (errors[field]) {
       setErrors((prev) => {
