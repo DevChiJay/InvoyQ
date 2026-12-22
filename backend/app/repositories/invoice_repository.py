@@ -9,7 +9,7 @@ from motor.motor_asyncio import AsyncIOMotorDatabase, AsyncIOMotorClientSession
 from app.repositories.base import BaseRepository
 from app.schemas.invoice_mongo import (
     InvoiceOut, InvoiceCreate, InvoiceUpdate, InvoiceInDB,
-    InvoiceEvent, InvoiceStats
+    InvoiceEvent, InvoiceStats, UNPAID_STATUSES
 )
 from typing import List, Optional, Dict, Any
 from datetime import datetime, date
@@ -325,6 +325,8 @@ class InvoiceRepository(BaseRepository[InvoiceInDB]):
         if not existing:
             return None
         
+        invoice_data = self._respect_payments(existing, invoice_data)
+
         # Track status changes
         update_dict = invoice_data.model_dump(exclude_unset=True)
         if "status" in update_dict and update_dict["status"] != existing.status:
@@ -350,8 +352,30 @@ class InvoiceRepository(BaseRepository[InvoiceInDB]):
                 }
             )
         
-        return await self.update(invoice_id, invoice_data)
-    
+        extra: Dict[str, Any] = {}
+        new_status = update_dict.get("status") or existing.status
+        if (new_status == "paid") != (existing.status == "paid"):
+            extra["paid_at"] = datetime.utcnow() if new_status == "paid" else None
+        return await self.update(invoice_id, invoice_data, **extra)
+
+    @staticmethod
+    def _respect_payments(existing: InvoiceInDB, data: InvoiceUpdate) -> InvoiceUpdate:
+        """Keep the status in step with what was paid online.
+
+        A form opened before the payment must not undo "paid", and raising the total of a paid
+        invoice reopens the difference.
+        """
+        if not existing.amount_paid_kobo:
+            return data
+        total = data.total if data.total is not None else existing.total
+        status = data.status or existing.status
+        covered = existing.amount_paid >= total
+        if status in UNPAID_STATUSES and covered:
+            return data.model_copy(update={"status": "paid"})
+        if status == "paid" and existing.status == "paid" and total != existing.total and not covered:
+            return data.model_copy(update={"status": "sent"})
+        return data
+
     async def add_event(
         self,
         invoice_id: str,

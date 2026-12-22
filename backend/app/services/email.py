@@ -2,6 +2,7 @@ import smtplib
 from email.mime.text import MIMEText
 from email.mime.multipart import MIMEMultipart
 from email.mime.application import MIMEApplication
+from html import escape
 from typing import Optional
 from io import BytesIO
 from decimal import Decimal
@@ -120,6 +121,50 @@ class EmailService:
                 "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
             },
             from_name="InvoyQ",
+        )
+
+    def _send_notice(self, to_email: str, subject: str, heading: str, lines: list, button: Optional[tuple] = None) -> bool:
+        """Short account email: heading, paragraphs and an optional (label, url) button. Escapes everything."""
+        paragraphs = "".join(f'<p style="margin: 0 0 16px;">{escape(line)}</p>' for line in lines)
+        link = (
+            f'<p style="margin: 24px 0 0;"><a href="{escape(button[1])}" style="display: inline-block; padding: 14px 24px; '
+            f'background: #4f46e5; color: #ffffff; text-decoration: none; border-radius: 10px; font-weight: 600;">'
+            f'{escape(button[0])}</a></p>' if button else ""
+        )
+        html_content = f"""<!DOCTYPE html>
+<html><head><meta charset="utf-8"></head>
+<body style="margin: 0; padding: 24px; background: #f8f9fb; font-family: Arial, sans-serif; font-size: 16px; line-height: 24px; color: #111722;">
+<div style="max-width: 520px; margin: 0 auto; padding: 24px; background: #ffffff; border: 1px solid #e3e6eb; border-radius: 14px;">
+<h1 style="margin: 0 0 16px; font-size: 20px; line-height: 28px;">{escape(heading)}</h1>
+{paragraphs}{link}
+</div></body></html>"""
+        text = "\n\n".join([heading, *lines, *([f"{button[0]}: {button[1]}"] if button else [])])
+        return self._send_email(to_email, subject, html_content, text)
+
+    def send_payment_received(
+        self, to_email: str, *, invoice_number: str, amount: str, balance: Optional[str], note: Optional[str],
+        url: Optional[str],
+    ) -> bool:
+        """Tell the vendor an invoice was paid online."""
+        lines = [f"Your client paid {amount} for invoice {invoice_number}. Paystack sends it to your bank account, less fees."]
+        if balance:
+            lines.append(f"Still to pay on this invoice: {balance}.")
+        if note:
+            lines.append(note)
+        return self._send_notice(
+            to_email, f"You've been paid {amount} for invoice {invoice_number}", f"{amount} received", lines,
+            ("See the invoice", url) if url else None,
+        )
+
+    def send_payout_account_changed(self, to_email: str, *, bank_name: str, account_name: str, last4: str, url: str) -> bool:
+        """Security notice: where invoice payments go has been set or changed."""
+        return self._send_notice(
+            to_email, "Your InvoyQ payout account was updated", "Payout account updated",
+            [
+                f"Invoice payments will now go to {account_name}, {bank_name}, account ending {last4}.",
+                "If this wasn't you, change your password now, then check your account in Settings.",
+            ],
+            ("Check Get paid settings", url),
         )
 
     def send_verification_email(self, to_email: str, verification_url: str, full_name: Optional[str] = None) -> bool:
@@ -397,6 +442,10 @@ class EmailService:
         total = invoice_data.get('total', 0)
         notes = invoice_data.get('notes', '')
         items = invoice_data.get('items', [])
+        payment_link = invoice_data.get('payment_link', '')
+        pay_qr = invoice_data.get('pay_qr', '')
+        amount_paid = invoice_data.get('amount_paid', 0)
+        balance_due = invoice_data.get('balance_due', 0)
         
         client_name = client_data.get('name', '')
         client_email = client_data.get('email', '')
@@ -604,7 +653,23 @@ class EmailService:
                     <td>TOTAL</td>
                     <td style="text-align: right;">{currency} {total}</td>
                 </tr>
+                {f'''<tr>
+                    <td>Paid</td>
+                    <td style="text-align: right;">{currency} {amount_paid:,.2f}</td>
+                </tr>
+                <tr>
+                    <td><strong>Balance due</strong></td>
+                    <td style="text-align: right;"><strong>{currency} {balance_due:,.2f}</strong></td>
+                </tr>''' if amount_paid > 0 else ''}
             </table>
+
+            {f'''<table style="margin-top: 24px; border: 1px solid #e5e7eb; page-break-inside: avoid;"><tr>
+                {f'<td style="width: 110px; padding: 12px;"><img src="{pay_qr}" style="width: 100px; height: 100px;" alt=""></td>' if pay_qr else ''}
+                <td style="padding: 12px; vertical-align: middle;">
+                    <strong style="font-size: 16px;">Pay securely online</strong><br>
+                    <a href="{escape(payment_link)}" style="color: #4F46E5; font-size: 13px; word-break: break-all;">{escape(payment_link)}</a>
+                </td>
+            </tr></table>''' if payment_link else ''}
             
             {f'''<div class="notes">
                 <h3 style="margin: 0 0 10px 0;">Notes</h3>
@@ -851,7 +916,7 @@ class EmailService:
                         <p style="margin: 5px 0 0 0;">{notes}</p>
                     </div>''' if notes else ''}
                     
-                    {f'<div style="text-align: center;"><a href="{payment_link}" class="button">Pay Invoice</a></div>' if payment_link else ''}
+                    {f'<div style="text-align: center;"><a href="{escape(payment_link)}" class="button" style="color: #ffffff;">Pay Invoice</a></div>' if payment_link else ''}
                     
                     <p style="margin-top: 30px; color: #6b7280;">
                         Please review the invoice details and arrange payment by the due date.
@@ -890,6 +955,8 @@ class EmailService:
         TOTAL: {currency} {total}
         
         {f'Notes: {notes}' if notes else ''}
+        
+        {f'Pay securely here: {payment_link}' if payment_link else ''}
         
         Please review the invoice details and arrange payment by the due date.
         {f'If you have any questions, please contact {user_name} at {user_email}.' if user_email else ''}

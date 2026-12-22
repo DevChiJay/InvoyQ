@@ -131,3 +131,52 @@ async def test_plan_script_apply_prints_only_plan_code(monkeypatch, capsys):
     monkeypatch.setattr(plan_script.PaystackClient, "create_plan", fake_create_plan)
     assert await plan_script.main(["--apply"]) == 0
     assert capsys.readouterr().out == "PLN_abc123\n"
+
+
+async def test_invoice_payment_always_names_the_split():
+    bodies = []
+
+    def handler(request: httpx.Request):
+        bodies.append(json.loads(request.content))
+        return httpx.Response(200, json={"status": True, "data": {"authorization_url": "https://c.test/1"}})
+
+    client = make_client(handler)
+    args = dict(email="a@example.com", amount=5000000, reference="INVPAY-1", callback_url="https://app/pay/t")
+    await client.initialize_invoice_payment(**args, subaccount="ACCT_1", transaction_charge=50000)
+    await client.initialize_invoice_payment(**args, subaccount="ACCT_1", transaction_charge=0)
+    with pytest.raises(PaystackError):  # never falls back to the main account
+        await client.initialize_invoice_payment(**args, subaccount="", transaction_charge=0)
+    assert [b["transaction_charge"] for b in bodies] == [50000, 0]
+    assert all(b["subaccount"] == "ACCT_1" and b["bearer"] == "subaccount" and "plan" not in b for b in bodies)
+
+
+async def test_banks_accounts_and_subaccounts():
+    def handler(request: httpx.Request):
+        path, method = request.url.path, request.method
+        if path == "/bank":
+            return httpx.Response(200, json={"status": True, "data": [
+                {"name": "Zenith Bank", "code": "057"}, {"name": "Access Bank", "code": "044"},
+                {"name": "Closed", "code": "999", "active": False}]})
+        if path == "/bank/resolve":
+            assert dict(request.url.params) == {"account_number": "0000000000", "bank_code": "057"}
+            return httpx.Response(200, json={"status": True, "data": {"account_name": " ADA NWOSU "}})
+        if path == "/subaccount" and method == "POST":
+            return httpx.Response(200, json={"status": True, "data": {"subaccount_code": "ACCT_1"}})
+        assert path == "/subaccount/ACCT_1" and method == "PUT"
+        return httpx.Response(200, json={"status": True, "data": {}})
+
+    client = make_client(handler)
+    assert [b["code"] for b in await client.list_banks()] == ["044", "001", "057"]
+    live = PaystackClient("sk_live_x", "https://api.paystack.test", transport=httpx.MockTransport(handler))
+    assert [b["code"] for b in await live.list_banks()] == ["044", "057"]  # the test bank is never offered live
+    assert await client.resolve_account("0000000000", "057") == "ADA NWOSU"
+    details = dict(business_name="Ada", settlement_bank="057", account_number="0000000000")
+    assert await client.create_subaccount(**details) == "ACCT_1"
+    await client.update_subaccount("ACCT_1", **details)
+
+
+async def test_errors_do_not_leak_account_numbers(caplog):
+    client = make_client(lambda request: httpx.Response(422, json={"status": False, "message": "no"}))
+    with pytest.raises(PaystackError) as err:
+        await client.resolve_account("0123456789", "057")
+    assert "0123456789" not in str(err.value) + caplog.text

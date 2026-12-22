@@ -121,6 +121,12 @@ MONGO_INDEXES = {
         {
             "keys": [("number", "text")],
             "name": "idx_invoices_number_text"
+        },
+        {
+            "keys": [("pay_token", 1)],
+            "unique": True,
+            "partialFilterExpression": {"pay_token": {"$type": "string"}},
+            "name": "idx_invoices_pay_token_unique"  # public pay page lookup
         }
     ],
     
@@ -198,6 +204,40 @@ MONGO_INDEXES = {
         {
             "keys": [("user_id", 1), ("created_at", -1)],
             "name": "idx_payment_attempts_user_created"
+        }
+    ],
+
+    # The vendor's bank for payment links: one Paystack subaccount per user
+    "payout_accounts": [
+        {
+            "keys": [("user_id", 1)],
+            "unique": True,
+            "name": "idx_payout_accounts_user_unique"
+        }
+    ],
+
+    # Checkouts opened from a pay link. The reference ties a Paystack charge to one invoice.
+    "invoice_payments": [
+        {
+            "keys": [("reference", 1)],
+            "unique": True,
+            "name": "idx_invoice_payments_reference_unique"
+        },
+        {
+            "keys": [("invoice_id", 1), ("created_at", -1)],
+            "name": "idx_invoice_payments_invoice_created"
+        },
+        {
+            "keys": [("user_id", 1), ("status", 1), ("paid_at", -1)],
+            "name": "idx_invoice_payments_user_status_paid"  # "Payment received" notices
+        }
+    ],
+
+    # Product events counted by /v1/stats/overview (ids and time only)
+    "product_events": [
+        {
+            "keys": [("name", 1), ("created_at", -1)],
+            "name": "idx_product_events_name_created"
         }
     ],
 

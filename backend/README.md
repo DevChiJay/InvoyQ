@@ -293,6 +293,40 @@ Simulate a renewal or failed renewal against a running server with
 `sk_test_` key only; prints the HTTP status). `pytest -m paystack_live` runs the live test-mode
 check (needs an `sk_test_` key and `PAYSTACK_PLAN_CODE_NGN`); the default `pytest` excludes it.
 
+### Payment links (clients pay invoices online)
+
+Off until `PAYMENT_LINKS_ENABLED=true`. Money goes to the vendor's bank through a Paystack
+subaccount; only the InvoyQ fee stays on the main account.
+
+| Method | Endpoint | Description | Auth |
+|--------|----------|-------------|------|
+| GET | `/v1/payouts` | Connection status and fee text | Yes |
+| GET | `/v1/payouts/banks` | Bank list | Yes |
+| POST | `/v1/payouts/resolve` | Account name for a bank and number | Yes |
+| PUT | `/v1/payouts` | Connect or change the account (409 if the name differs from the one confirmed) | Yes |
+| DELETE | `/v1/payouts` | Disconnect; links stop taking payments | Yes |
+| GET, POST | `/v1/payouts/notices`, `/v1/payouts/notices/seen` | "Payment received" notices | Yes |
+| GET | `/v1/pay/{token}` | Public invoice summary | No |
+| POST | `/v1/pay/{token}/opened` | Log that the link was opened | No |
+| POST | `/v1/pay/{token}/checkout` | Start Paystack checkout for the balance due | No |
+| GET | `/v1/pay/{token}/status?reference=` | Confirm with Paystack after the return | No |
+
+Payments arrive on the same webhook URL as Pro, so there is nothing to add in Paystack.
+
+Before turning it on:
+
+1. The Paystack account must be allowed to create subaccounts **through the API**. If it is not,
+   `POST /subaccount` answers 403 "We cannot add subaccount at the moment" and vendors cannot
+   connect. Paystack support enables it.
+2. "Pass transaction fees to customers" must be off: it changes the amount charged, and such a
+   payment is held as `mismatch` instead of marking the invoice paid.
+3. Set `PAYMENT_LINKS_ENABLED=true` (and `PAYMENT_LINK_FEE_PERCENT`, `PAYMENT_LINK_FEE_CAP_KOBO` to
+   change the Free plan fee; Pro pays none).
+
+With a test key the bank list includes Paystack's "Test Bank" (`001`), because test mode allows only
+three real account lookups a day. `scripts/apply_failed_paystack_event.py` also settles failed
+invoice payments.
+
 ### Reminders
 
 | Method | Endpoint | Description | Auth Required |

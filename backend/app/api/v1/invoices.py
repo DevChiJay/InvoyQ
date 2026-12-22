@@ -13,10 +13,11 @@ from app.repositories.client_repository import ClientRepository
 from app.repositories.invoice_repository import InvoiceRepository
 from app.repositories.product_repository import ProductRepository
 from app.schemas.invoice_mongo import (
-    InvoiceCreate, InvoiceOut, InvoiceUpdate, UserBusinessInfo,
+    InvoiceCreate, InvoiceInDB, InvoiceOut, InvoiceUpdate, UserBusinessInfo,
     InvoiceStatsResponse, InvoiceListResponse
 )
 from app.services.email import email_service
+from app.services.invoice_payments import InvoicePaymentService, qr_data_uri
 from app.services.plans import INVOICES, UsageService
 from app.utils.platform import PLATFORM_HEADER, client_platform_for_limits
 from app.utils.transactions import transaction_session
@@ -41,6 +42,11 @@ def _create_user_business_info(user: UserInDB) -> UserBusinessInfo:
         tax_id=getattr(user, 'tax_id', None),
         website=getattr(user, 'website', None),
     )
+
+
+async def _add_pay_link(db: AsyncIOMotorDatabase, invoice: InvoiceInDB, out: InvoiceOut) -> None:
+    out.pay_url = await InvoicePaymentService(db).pay_url(invoice)
+    out.pay_qr = qr_data_uri(out.pay_url) if out.pay_url else None
 
 
 @router.get("/invoices", response_model=InvoiceListResponse)
@@ -321,6 +327,7 @@ async def create_invoice(
     invoice_out = InvoiceOut(**invoice.model_dump())
     invoice_out.user_business_info = _create_user_business_info(current_user)
     invoice_out.client = client.model_dump() if client else None
+    await _add_pay_link(db, invoice, invoice_out)
     
     return invoice_out
 
@@ -357,6 +364,7 @@ async def get_invoice(
     invoice_out = InvoiceOut(**invoice.model_dump())
     invoice_out.user_business_info = _create_user_business_info(current_user)
     invoice_out.client = client.model_dump() if client else None
+    await _add_pay_link(db, invoice, invoice_out)
     
     return invoice_out
 
@@ -403,6 +411,7 @@ async def update_invoice(
     invoice_out = InvoiceOut(**invoice.model_dump())
     invoice_out.user_business_info = _create_user_business_info(current_user)
     invoice_out.client = client.model_dump() if client else None
+    await _add_pay_link(db, invoice, invoice_out)
     
     return invoice_out
 
@@ -487,6 +496,8 @@ async def send_invoice_email(
             invoice_data=InvoiceUpdate(status="sent")
         )
     
+    pay_url = await InvoicePaymentService(db).pay_url(invoice)
+
     # Prepare invoice data for email/PDF
     invoice_data = {
         'number': invoice.number or "Draft",
@@ -498,7 +509,10 @@ async def send_invoice_email(
         'tax': float(invoice.tax) if invoice.tax else 0,
         'total': float(invoice.total) if invoice.total else 0,
         'notes': invoice.notes or "",
-        'payment_link': invoice.payment_link or "",
+        'payment_link': pay_url or invoice.payment_link or "",
+        'pay_qr': qr_data_uri(pay_url) if pay_url else "",
+        'amount_paid': float(invoice.amount_paid),
+        'balance_due': float(invoice.balance_due),
         'items': [
             {
                 'description': item.description,

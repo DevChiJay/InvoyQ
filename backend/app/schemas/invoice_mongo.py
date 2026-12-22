@@ -4,7 +4,7 @@ Extends existing invoice functionality with product references and audit trail.
 """
 from datetime import date, datetime
 from typing import List, Optional
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, computed_field
 from decimal import Decimal
 
 
@@ -135,6 +135,11 @@ class InvoiceUpdate(BaseModel):
     items: Optional[List[InvoiceItemCreate]] = Field(None, description="Replace all items if provided")
 
 
+# Statuses a customer can still pay. "Part-paid" is not a status (installed apps and the stats only
+# know the five): it is ``payment_state``, next to ``amount_paid`` and ``balance_due``.
+UNPAID_STATUSES = ("draft", "sent", "overdue")
+
+
 class InvoiceOut(InvoiceBase):
     """Schema for invoice output (API responses)"""
     id: str = Field(..., description="Invoice ID (MongoDB ObjectId as string)")
@@ -143,6 +148,13 @@ class InvoiceOut(InvoiceBase):
     events: List[InvoiceEvent] = Field(default_factory=list, description="Invoice event history")
     user_business_info: Optional[UserBusinessInfo] = Field(None, description="Business details for invoice display")
     client: Optional[dict] = Field(None, description="Client details (populated from client_id)")
+    # Online payments (read-only; see services/invoice_payments.py)
+    amount_paid: Decimal = Field(default=Decimal("0"), description="Paid online so far")
+    balance_due: Decimal = Decimal("0")
+    payment_state: str = Field(default="unpaid", description="unpaid, part_paid or paid")
+    paid_at: Optional[datetime] = None
+    pay_url: Optional[str] = Field(None, description="Public pay link; single-invoice responses only")
+    pay_qr: Optional[str] = Field(None, description="QR of pay_url as a PNG data URI; single-invoice responses only")
     created_at: datetime
     updated_at: datetime
 
@@ -177,8 +189,31 @@ class InvoiceInDB(BaseModel):
     payment_link: Optional[str] = None
     items: List[InvoiceItemWithProduct] = Field(default_factory=list)
     events: List[InvoiceEvent] = Field(default_factory=list)
+    # Written only by services/invoice_payments.py (never from create/update payloads)
+    pay_token: Optional[str] = None
+    amount_paid_kobo: int = 0
+    paid_at: Optional[datetime] = None
     created_at: datetime
     updated_at: datetime
+
+    @computed_field
+    @property
+    def amount_paid(self) -> Decimal:
+        return Decimal(self.amount_paid_kobo) / 100
+
+    @computed_field
+    @property
+    def balance_due(self) -> Decimal:
+        if self.status not in UNPAID_STATUSES:
+            return Decimal("0")
+        return max(self.total - self.amount_paid, Decimal("0"))
+
+    @computed_field
+    @property
+    def payment_state(self) -> str:
+        if self.status == "paid":
+            return "paid"
+        return "part_paid" if self.amount_paid_kobo else "unpaid"
 
     class Config:
         populate_by_name = True

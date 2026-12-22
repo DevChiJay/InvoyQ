@@ -1,4 +1,5 @@
 from datetime import date
+from decimal import Decimal
 from pydantic import BaseModel, model_validator
 import os
 from dotenv import load_dotenv
@@ -54,6 +55,12 @@ class Settings(BaseModel):
     )
     PAYSTACK_BASE_URL: str = os.getenv("PAYSTACK_BASE_URL", "https://api.paystack.co")
     PRO_PRICE_NGN_KOBO: int = int(os.getenv("PRO_PRICE_NGN_KOBO", "1500000"))  # ₦15,000 / month
+
+    # Payment links (customers pay invoices into the vendor's own bank). Off until explicitly enabled;
+    # needs PAYSTACK_SECRET_KEY only. The fee is InvoyQ's share on the Free plan; Pro pays none.
+    PAYMENT_LINKS_ENABLED: bool = os.getenv("PAYMENT_LINKS_ENABLED", "false").lower() == "true"
+    PAYMENT_LINK_FEE_PERCENT: Decimal = Decimal(os.getenv("PAYMENT_LINK_FEE_PERCENT") or "1")
+    PAYMENT_LINK_FEE_CAP_KOBO: int = int(os.getenv("PAYMENT_LINK_FEE_CAP_KOBO") or "100000")  # ₦1,000
 
     # Growth messages (email nudges, push). Off until explicitly enabled.
     GROWTH_EMAILS_ENABLED: bool = os.getenv("GROWTH_EMAILS_ENABLED", "false").lower() == "true"
@@ -117,6 +124,9 @@ class Settings(BaseModel):
         self.PAYMENTS_ENABLED = bool(
             self.PAYMENTS_ENABLED and self.PAYSTACK_SECRET_KEY and self.PAYSTACK_PLAN_CODE_NGN
         )
+        self.PAYMENT_LINKS_ENABLED = bool(self.PAYMENT_LINKS_ENABLED and self.PAYSTACK_SECRET_KEY)
+        if not 0 <= self.PAYMENT_LINK_FEE_PERCENT < 50 or self.PAYMENT_LINK_FEE_CAP_KOBO < 0:
+            raise ValueError("PAYMENT_LINK_FEE_PERCENT must be 0-50 and PAYMENT_LINK_FEE_CAP_KOBO not negative")
         return self
 
     class Config:
