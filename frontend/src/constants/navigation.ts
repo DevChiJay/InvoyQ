@@ -2,6 +2,7 @@ import {
   LayoutDashboard,
   Users,
   FileText,
+  Landmark,
   Settings,
   Package,
   Receipt,
@@ -56,5 +57,10 @@ export const navigation: NavigationSection[] = [
 ];
 
 export const adminNavigation: NavigationSection[] = [
-  { items: [{ name: "Users", href: "/admin/users", icon: Users }] },
+  {
+    items: [
+      { name: "Users", href: "/admin/users", icon: Users },
+      { name: "Payouts", href: "/admin/payouts", icon: Landmark },
+    ],
+  },
 ];

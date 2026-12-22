@@ -5,7 +5,7 @@ import type { PayoutStatus } from "@/types/api";
 const PAYOUTS_KEY = ["payouts"] as const;
 const NOTICES_KEY = ["payment-notices"] as const;
 
-/** Whether the user's bank is connected for payment links, and the fees to show. */
+/** Where the user's payouts stand (not set up, pending, active, needs fixing), and the fees to show. */
 export function usePayouts() {
   return useQuery({
     queryKey: PAYOUTS_KEY,
@@ -25,7 +25,8 @@ export function useBanks(enabled: boolean) {
   });
 }
 
-/** Paystack's name for a bank + account number. Runs once the number has all 10 digits. */
+/** Paystack's name for a bank + account number, or null when its lookup isn't working and the user
+ * must type the name. Runs once the number has all 10 digits. */
 export function useResolveAccount(bankCode: string, accountNumber: string) {
   return useQuery({
     queryKey: ["payouts", "resolve", bankCode, accountNumber],

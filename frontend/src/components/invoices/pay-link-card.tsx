@@ -66,7 +66,7 @@ export function PayLinkCard({ invoice }: { invoice: Invoice }) {
     );
   }
 
-  const canConnect = payouts?.available && !payouts.connected && invoice.currency === "NGN" && invoice.status !== "cancelled";
+  const canConnect = payouts?.available && payouts.status === "not_set_up" && invoice.currency === "NGN" && invoice.status !== "cancelled";
   if (!canConnect) return null;
   return (
     <Card className="flex-row flex-wrap items-center gap-4 px-6 py-5">

@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { isAxiosError } from "axios";
-import { AlertTriangle, Check, CheckCircle2, ChevronsUpDown, Landmark, Loader2 } from "lucide-react";
+import { AlertTriangle, Check, CheckCircle2, ChevronsUpDown, Clock, Landmark, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -112,7 +112,10 @@ function ConnectForm({ onDone, onCancel }: { onDone: () => void; onCancel?: () =
   // The name the box was ticked for: another account un-ticks it by itself.
   const [confirmedName, setConfirmedName] = useState<string | null>(null);
   const resolved = useResolveAccount(bankCode, accountNumber);
-  const name = resolved.data;
+  // null: Paystack's lookup isn't working, so the name is typed and checked by a person
+  const lookupDown = resolved.data === null && !resolved.isFetching;
+  const [typedName, setTypedName] = useState("");
+  const name = lookupDown ? typedName.trim() : resolved.data;
   const confirmed = Boolean(name) && confirmedName === `${bankCode}:${accountNumber}:${name}`;
 
   if (banks.isLoading) return <Skeleton className="h-40 w-full rounded-md" />;
@@ -135,11 +138,14 @@ function ConnectForm({ onDone, onCancel }: { onDone: () => void; onCancel?: () =
     connect.mutate(
       { bank_code: bankCode, account_number: accountNumber, account_name: name },
       {
-        onSuccess: () => {
-          toast.success("You're set to get paid. Unpaid invoices now have a pay link.");
+        onSuccess: ({ data }) => {
+          toast.success(data.request ? "Details sent. We'll take it from here." : "You're set to get paid.");
           onDone();
         },
-        onError: (error) => toast.error(errorText(error, "Your account couldn't be saved. Please try again.")),
+        onError: (error) => {
+          toast.error(errorText(error, "Your details couldn't be sent. Please try again."));
+          if (isAxiosError(error) && error.response?.status === 409) void resolved.refetch(); // the name is different now
+        },
       },
     );
   };
@@ -173,16 +179,34 @@ function ConnectForm({ onDone, onCancel }: { onDone: () => void; onCancel?: () =
         {resolved.isError && !resolved.isFetching && (
           <p className="text-sm text-danger-fg">{errorText(resolved.error, "We couldn't check that account. Please try again.")}</p>
         )}
+        {lookupDown && (
+          <div className="space-y-2">
+            <Label htmlFor="payout-name">Account name</Label>
+            <Input
+              id="payout-name"
+              autoComplete="off"
+              maxLength={200}
+              value={typedName}
+              onChange={(e) => setTypedName(e.target.value)}
+              aria-describedby="payout-name-help"
+            />
+            <p id="payout-name-help" className="text-sm text-fg-muted">
+              We couldn&apos;t look the name up just now. Type it exactly as your bank has it.
+            </p>
+          </div>
+        )}
         {name && !resolved.isFetching && (
           <>
-            <div className="rounded-md border border-accent-solid bg-accent-soft p-4">
-              <p className="text-sm text-fg-muted">Account name</p>
-              <p className="text-xl font-bold break-words text-fg">{name}</p>
-            </div>
+            {!lookupDown && (
+              <div className="rounded-md border border-accent-solid bg-accent-soft p-4">
+                <p className="text-sm text-fg-muted">Account name</p>
+                <p className="text-xl font-bold break-words text-fg">{name}</p>
+              </div>
+            )}
             <Alert variant="warning">
               <AlertTriangle />
               <AlertDescription>
-                Check this name carefully. Money sent to a wrong account can&apos;t be recovered by Paystack or InvoyQ.
+                Check these details carefully. Money sent to a wrong account can&apos;t be recovered by Paystack or InvoyQ.
               </AlertDescription>
             </Alert>
             <div className="flex items-center gap-3">
@@ -200,7 +224,7 @@ function ConnectForm({ onDone, onCancel }: { onDone: () => void; onCancel?: () =
       <div className="flex flex-wrap gap-3">
         <Button type="submit" disabled={!confirmed || connect.isPending}>
           {connect.isPending && <Loader2 className="animate-spin" />}
-          Save account
+          Send details
         </Button>
         {onCancel && (
           <Button type="button" variant="outline" onClick={onCancel}>
@@ -212,7 +236,40 @@ function ConnectForm({ onDone, onCancel }: { onDone: () => void; onCancel?: () =
   );
 }
 
-/** Settings › Get paid: connect the bank account that invoice payments settle to. */
+/** Details we already have: waiting for approval, or sent back with a reason. */
+function RequestNotice({ status }: { status: PayoutStatus }) {
+  const { request, account } = status;
+  if ((request?.status ?? status.status) === "needs_fixing") {
+    return (
+      <Alert variant="warning">
+        <AlertTriangle />
+        <AlertDescription>
+          <p className="font-semibold">Your bank details need fixing</p>
+          <p>{status.reason}</p>
+          {account && <p>Payments keep going to your current account.</p>}
+        </AlertDescription>
+      </Alert>
+    );
+  }
+  if (!request) return null;
+  return (
+    <div className="flex items-start gap-3 rounded-md border border-line bg-surface-sunken p-4">
+      <Clock className="size-5 shrink-0 text-fg-muted" aria-hidden="true" />
+      <div className="min-w-0 space-y-1 text-sm">
+        <p className="font-semibold text-fg">
+          {account
+            ? "We're checking your new account. Payments go to your current one until it's ready."
+            : "We're setting up your payouts. This usually takes one business day."}
+        </p>
+        <p className="break-words text-fg-muted">
+          {request.account_name}, {request.bank_name}, account ending {request.account_last4}
+        </p>
+      </div>
+    </div>
+  );
+}
+
+/** Settings › Get paid: the bank account that invoice payments settle to. */
 export function GetPaidForm() {
   const payouts = usePayouts();
   const disconnect = useDisconnectPayouts();
@@ -235,18 +292,27 @@ export function GetPaidForm() {
   const status = payouts.data;
   if (!status.available) return <p className="text-sm text-fg-muted">Online payments aren&apos;t available yet.</p>;
 
+  const { account } = status;
+  const editing = changing || (!account && status.status !== "pending");
   return (
     <div className="space-y-6">
-      {status.connected && !changing ? (
+      <RequestNotice status={status} />
+      {editing ? (
+        <ConnectForm onDone={() => setChanging(false)} onCancel={changing ? () => setChanging(false) : undefined} />
+      ) : !account ? (
+        <Button variant="outline" onClick={() => setChanging(true)}>
+          Change details
+        </Button>
+      ) : (
         <>
           <div className="flex items-start gap-4 rounded-md border border-line p-4">
             <div className="flex size-10 shrink-0 items-center justify-center rounded-full bg-success-soft text-success-fg">
               <Landmark className="size-5" aria-hidden="true" />
             </div>
             <div className="min-w-0 space-y-1">
-              <p className="font-semibold break-words text-fg">{status.account_name}</p>
+              <p className="font-semibold break-words text-fg">{account.account_name}</p>
               <p className="text-sm text-fg-muted">
-                {status.bank_name}, account ending {status.account_last4}
+                {account.bank_name}, account ending {account.account_last4}
               </p>
               <p className="flex items-center gap-1.5 text-sm text-success-fg">
                 <CheckCircle2 className="size-4" aria-hidden="true" /> Unpaid naira invoices have a pay link
@@ -262,8 +328,6 @@ export function GetPaidForm() {
             </Button>
           </div>
         </>
-      ) : (
-        <ConnectForm onDone={() => setChanging(false)} onCancel={changing ? () => setChanging(false) : undefined} />
       )}
 
       <Fees status={status} />
@@ -278,7 +342,7 @@ export function GetPaidForm() {
           })
         }
         title="Disconnect your account?"
-        description="Clients won't be able to pay from links you've already shared. You can connect again at any time."
+        description="Clients won't be able to pay from links you've already shared. To start again, you'll send your bank details for a new check."
         confirmText="Disconnect"
         cancelText="Keep it"
         variant="destructive"

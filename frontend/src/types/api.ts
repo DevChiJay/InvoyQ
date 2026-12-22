@@ -147,14 +147,64 @@ export interface Invoice {
 
 export type PaymentState = "unpaid" | "part_paid" | "paid";
 
+export type PayoutState = "not_set_up" | "pending" | "active" | "needs_fixing";
+
+export interface PayoutAccount {
+  bank_name: string;
+  account_name: string;
+  account_last4: string;
+}
+
+export interface PayoutBankDetails {
+  bank_name: string | null;
+  account_number: string | null;
+  account_name: string | null;
+}
+
+/** GET /v1/admin/payouts. Has full account numbers: admin area only. */
+export interface AdminPayout {
+  user_id: string;
+  email: string | null;
+  business_name: string | null;
+  status: PayoutState;
+  off_reason: string | null;
+  account:
+    | (PayoutAccount & {
+        active: boolean;
+        subaccount_code: string;
+        mode: "test" | "live";
+        checked_with_paystack: boolean | null;
+        approved_at: string | null;
+      })
+    | null;
+  request:
+    | (PayoutBankDetails & {
+        id: string;
+        status: "pending" | "needs_fixing";
+        reason: string | null;
+        name_checked: boolean;
+        submitted_at: string;
+      })
+    | null;
+}
+
+/** 409 from POST /v1/admin/payouts/{user_id}/approve. */
+export interface PayoutApprovalError {
+  code: "refused" | "mismatch" | "needs_confirmation";
+  detail: string;
+  details: { submitted: PayoutBankDetails; paystack: PayoutBankDetails; problem: string | null } | null;
+}
+
 /** GET /v1/payouts: the bank account invoice payments settle to. */
 export interface PayoutStatus {
   available: boolean;
-  connected: boolean;
-  bank_code: string | null;
-  bank_name: string | null;
-  account_name: string | null;
-  account_last4: string | null;
+  status: PayoutState;
+  /** What needs fixing, when the status or the request says so. */
+  reason: string | null;
+  /** Where payments go now; null unless the status is "active". */
+  account: PayoutAccount | null;
+  /** Details waiting for approval. With an active account, this is a bank change. */
+  request: (PayoutAccount & { status: "pending" | "needs_fixing" }) | null;
   fee_percent: string;
   fee_cap: string; // naira
   paystack_fee_text: string;

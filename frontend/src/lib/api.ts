@@ -35,6 +35,7 @@ import type {
   MonthlyStatsResponse,
   StatsTrendResponse,
   Usage,
+  AdminPayout,
   AdminUser,
   AdminUserListResponse,
   AdminUserListParams,
@@ -381,7 +382,7 @@ export const payoutsAPI = {
   get: () => api.get<PayoutStatus>("/v1/payouts"),
   banks: () => api.get<{ items: Bank[] }>("/v1/payouts/banks"),
   resolve: (bank_code: string, account_number: string) =>
-    api.post<{ account_name: string }>("/v1/payouts/resolve", { bank_code, account_number }),
+    api.post<{ account_name: string | null }>("/v1/payouts/resolve", { bank_code, account_number }),
   connect: (data: { bank_code: string; account_number: string; account_name: string }) =>
     api.put<PayoutStatus>("/v1/payouts", data),
   disconnect: () => api.delete<PayoutStatus>("/v1/payouts"),
@@ -532,6 +533,14 @@ export const sendContactMessage = async (
 
 // Admin API - requires admin authentication
 export const adminAPI = {
+  // Payout details waiting for a Paystack subaccount
+  getPayouts: () => api.get<{ mode: "test" | "live"; items: AdminPayout[] }>("/v1/admin/payouts"),
+  approvePayout: (userId: string, data: { request_id: string; subaccount_code: string; confirmed: boolean }) =>
+    api.post(`/v1/admin/payouts/${userId}/approve`, data),
+  markPayoutNeedsFixing: (userId: string, request_id: string, reason: string) =>
+    api.post(`/v1/admin/payouts/${userId}/needs-fixing`, { request_id, reason }),
+  switchOffPayout: (userId: string, reason?: string) => api.post(`/v1/admin/payouts/${userId}/off`, { reason }),
+
   // Users
   getUsers: (params?: AdminUserListParams) =>
     api.get<AdminUserListResponse>("/v1/admin/users", { params }),
