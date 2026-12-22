@@ -3,6 +3,10 @@
 Start: Tue 22 Dec. Target: ship by Mon 28 Dec (light over Christmas). Mobile goes out as an OTA update on 1.4.0 unless a new native library turns out to be needed; only then is it a 1.5.0 store release.
 Where: Claude Code desktop, the InvoyQ repo (FastAPI backend, Next.js web, React Native app). Start the session with /plan. Tools to add: none (Paystack API over HTTPS; test keys first).
 
+> **Changed 22 Dec 2026:** Paystack doesn't let our account create subaccounts through the API yet. Vendors
+> submit their bank details, Devchi creates the subaccount in the Paystack dashboard and attaches its code in
+> Admin > Payouts. This replaces "create the subaccount" in step 1 of the scope; the rest stands.
+
 ## Why
 Getting paid faster is the most useful thing an invoice can do. Every invoice should be able to collect its own money.
 

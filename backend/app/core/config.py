@@ -61,6 +61,10 @@ class Settings(BaseModel):
     PAYMENT_LINKS_ENABLED: bool = os.getenv("PAYMENT_LINKS_ENABLED", "false").lower() == "true"
     PAYMENT_LINK_FEE_PERCENT: Decimal = Decimal(os.getenv("PAYMENT_LINK_FEE_PERCENT") or "1")
     PAYMENT_LINK_FEE_CAP_KOBO: int = int(os.getenv("PAYMENT_LINK_FEE_CAP_KOBO") or "100000")  # ₦1,000
+    # Paystack doesn't let our account create subaccounts through the API yet, so an admin attaches them.
+    # true = create one and activate it as soon as a vendor submits their bank details.
+    PAYOUT_AUTO_CREATE: bool = os.getenv("PAYOUT_AUTO_CREATE", "false").lower() == "true"
+    PAYOUT_ALERT_EMAIL: str = os.getenv("PAYOUT_ALERT_EMAIL") or "support@devchi.me"
 
     # Growth messages (email nudges, push). Off until explicitly enabled.
     GROWTH_EMAILS_ENABLED: bool = os.getenv("GROWTH_EMAILS_ENABLED", "false").lower() == "true"

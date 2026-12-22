@@ -18,6 +18,15 @@ logger = logging.getLogger(__name__)
 
 TIMEOUT_SECONDS = 15.0
 
+# These log full request URLs, and the account-name lookup has the account number in its query string.
+for _name in ("httpx", "httpcore"):
+    logging.getLogger(_name).setLevel(logging.WARNING)
+
+
+def paystack_mode(secret_key: Optional[str]) -> str:
+    """"live" or "test", as in Paystack's ``domain`` field."""
+    return "live" if (secret_key or "").startswith("sk_live_") else "test"
+
 
 class PaystackError(Exception):
     """A failed Paystack call. The message never contains the key or request headers."""
@@ -138,14 +147,14 @@ class PaystackClient:
             raise PaystackError("Paystack /transaction/initialize returned no authorization_url")
         return {"authorization_url": url, "reference": data.get("reference") or reference}
 
-    async def list_banks(self) -> List[Dict[str, str]]:
-        """Nigerian banks as ``{name, code}``, sorted by name, one per code."""
+    async def list_banks(self) -> List[Dict[str, Any]]:
+        """Nigerian banks as ``{name, code, id}``, sorted by name, one per code. A subaccount names its bank by ``id``."""
         rows = (await self._request("GET", "/bank", params={"country": "nigeria", "currency": "NGN"})).get("data") or []
-        banks = {r["code"]: r["name"] for r in rows if r.get("code") and r.get("name") and r.get("active", True)}
+        banks = {r["code"]: (r["name"], r.get("id")) for r in rows if r.get("code") and r.get("name") and r.get("active", True)}
         if self._secret_key.startswith("sk_test_"):
             # Not in the list, but the only bank test mode resolves without a small daily limit
-            banks["001"] = "Test Bank (test mode only)"
-        return [{"name": n, "code": c} for c, n in sorted(banks.items(), key=lambda b: b[1].casefold())]
+            banks["001"] = ("Test Bank (test mode only)", None)
+        return [{"name": n, "code": c, "id": i} for c, (n, i) in sorted(banks.items(), key=lambda b: b[1][0].casefold())]
 
     async def resolve_account(self, account_number: str, bank_code: str) -> str:
         params = {"account_number": account_number, "bank_code": bank_code}
@@ -169,13 +178,9 @@ class PaystackClient:
             raise PaystackError("Paystack /subaccount returned no subaccount_code")
         return code
 
-    async def update_subaccount(self, code: str, business_name: str, settlement_bank: str, account_number: str) -> None:
-        await self._request("PUT", f"/subaccount/{code}", {
-            "business_name": business_name,
-            "settlement_bank": settlement_bank,
-            "account_number": account_number,
-            "active": True,
-        })
+    async def fetch_subaccount(self, code: str) -> Dict[str, Any]:
+        """Includes the full ``account_number``: never log it."""
+        return (await self._request("GET", f"/subaccount/{code}")).get("data") or {}
 
     async def verify(self, reference: str) -> Dict[str, Any]:
         """``data`` of ``GET /transaction/verify/:reference``."""

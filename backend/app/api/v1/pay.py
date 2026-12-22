@@ -17,7 +17,7 @@ from app.repositories.client_repository import ClientRepository
 from app.repositories.user_repository import UserRepository
 from app.schemas.invoice_mongo import InvoiceInDB
 from app.services.invoice_payments import (
-    LINK_OPENED, SUCCESS, CheckoutError, InvoicePaymentService, business_name, is_payable, log_product_event,
+    LINK_OPENED, MISMATCH, SUCCESS, CheckoutError, InvoicePaymentService, business_name, is_payable, log_product_event,
 )
 from app.services.paystack import PaystackClient, PaystackError
 
@@ -125,7 +125,7 @@ async def payment_status(
         result = await service.settle(reference)
     except PaystackError as exc:
         raise _paystack_failed("verify", exc)
-    if result == SUCCESS:
+    if result in (SUCCESS, MISMATCH):
         background_tasks.add_task(service.notify, reference)
     fresh = await service.invoice_by_token(invoice.pay_token)
     return {"result": result, "invoice": await _summary(db, fresh or invoice)}

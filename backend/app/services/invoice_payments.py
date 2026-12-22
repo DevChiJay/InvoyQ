@@ -34,6 +34,7 @@ from app.repositories.user_repository import UserInDB, UserRepository
 from app.schemas.invoice_mongo import UNPAID_STATUSES, InvoiceInDB
 from app.services.email import email_service
 from app.services.paystack import PaystackClient, PaystackError
+from app.services.payouts import active_payout_account
 from app.services.plans import is_pro_active
 from app.services.subscriptions import parse_paystack_datetime
 
@@ -110,8 +111,7 @@ class InvoicePaymentService:
     # --- links -----------------------------------------------------------------
 
     async def active_account(self, user_id: str) -> Optional[Dict[str, Any]]:
-        account = await self.db.payout_accounts.find_one({"user_id": user_id, "active": True})
-        return account if account and account.get("subaccount_code") else None
+        return await active_payout_account(self.db, user_id)
 
     async def pay_url(self, invoice: InvoiceInDB) -> Optional[str]:
         """The invoice's public pay link (its token is made on first need), or None if it can't be paid online."""
@@ -199,7 +199,7 @@ class InvoicePaymentService:
         """Verify ``reference`` with Paystack and apply it. Safe to call any number of times.
 
         Returns success / pending / failed / mismatch, or None for a reference we never made.
-        Raises ``PaystackError`` when Paystack can't be asked. Call ``notify`` after a success.
+        Raises ``PaystackError`` when Paystack can't be asked. Call ``notify`` after success or mismatch.
         """
         payment = await self.db.invoice_payments.find_one({"reference": reference})
         if not payment:
@@ -314,14 +314,22 @@ class InvoicePaymentService:
     # --- telling the vendor ------------------------------------------------------------
 
     async def notify(self, reference: str) -> None:
-        """Email the vendor, once. The in-app notice needs nothing: it lists unseen successful payments."""
+        """Once per payment: email the vendor when it was applied, or the InvoyQ team when it didn't match.
+        The in-app notice needs nothing: it lists unseen successful payments."""
         payment = await self.db.invoice_payments.find_one_and_update(
-            {"reference": reference, "status": SUCCESS, "notified_at": None},
+            {"reference": reference, "status": {"$in": [SUCCESS, MISMATCH]}, "notified_at": None},
             {"$set": {"notified_at": datetime.utcnow()}},
         )
         if not payment:
             return
         try:
+            if payment["status"] == MISMATCH:
+                await asyncio.to_thread(
+                    email_service.send_payment_mismatch, settings.PAYOUT_ALERT_EMAIL, reference=reference,
+                    invoice_id=payment["invoice_id"], amount=format_naira(payment["amount_kobo"]),
+                    problem=payment.get("mismatch") or "details",
+                )
+                return
             vendor = await UserRepository(self.db).get_by_id(payment["user_id"])
             if not vendor:
                 return

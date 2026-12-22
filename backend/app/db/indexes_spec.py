@@ -213,6 +213,13 @@ MONGO_INDEXES = {
             "keys": [("user_id", 1)],
             "unique": True,
             "name": "idx_payout_accounts_user_unique"
+        },
+        {
+            # Every subaccount code a user has had: one code never belongs to two users
+            "keys": [("codes", 1)],
+            "unique": True,
+            "partialFilterExpression": {"codes": {"$exists": True}},
+            "name": "idx_payout_accounts_codes_unique"
         }
     ],
 

@@ -9,48 +9,67 @@ from datetime import datetime
 from decimal import Decimal
 from types import SimpleNamespace
 
+import httpx
 import pytest
 from bson import ObjectId
+from pymongo.errors import DuplicateKeyError
 
 import app.api.v1.pay as pay_module
 import app.api.v1.payouts as payouts_module
 from app.api.v1.payments import get_paystack_client
 from app.core.config import settings
+from app.dependencies.auth import get_current_admin_user
 from app.db.indexes import create_collection_indexes
 from app.db.indexes_spec import MONGO_INDEXES
 from app.main import app
 from app.services.invoice_payments import InvoicePaymentService, fee_kobo
-from app.services.paystack import PaystackError
+from app.services.paystack import PaystackClient, PaystackError
 
 SECRET = "sk_test_webhook_secret_for_tests"
 PLAN = "PLN_test_pro_ngn"
 WEBHOOK = "/v1/payments/webhook/paystack"
 SUB = "ACCT_vendor1"
+TEAM = "team@invoyq.test"
+NUMBER = "0123456789"
 
 
 class FakePaystack:
     """Remembers checkouts; ``charges`` overrides what verify answers for a reference."""
 
     def __init__(self):
-        self.initialized, self.charges, self.subaccounts, self.updated = [], {}, [], []
+        self.initialized, self.charges, self.created = [], {}, []
+        self.subaccounts = {}  # code -> what GET /subaccount answers, or an error to raise
+        self.lookup_error = None
         self.verify_calls = 0
         self.verify_error = None
         self.account_name = "ADA NWOSU"
 
     async def list_banks(self):
-        return [{"name": "Access Bank", "code": "044"}, {"name": "Zenith Bank", "code": "057"}]
+        return [{"name": "Access Bank", "code": "044", "id": 1}, {"name": "Zenith Bank", "code": "057", "id": 21}]
 
     async def resolve_account(self, account_number, bank_code):
+        if self.lookup_error:
+            raise self.lookup_error
         if account_number == "9999999999":
             raise PaystackError("Could not resolve account name", 422)
         return self.account_name
 
     async def create_subaccount(self, **kw):
-        self.subaccounts.append(kw)
-        return SUB
+        self.created.append(kw)
+        self.has_subaccount("ACCT_auto1", kw["account_number"])
+        return "ACCT_auto1"
 
-    async def update_subaccount(self, code, **kw):
-        self.updated.append((code, kw))
+    def has_subaccount(self, code, number, **over):
+        self.subaccounts[code] = {
+            "subaccount_code": code, "domain": "test", "active": True, "bank": 1, "settlement_bank": "Access Bank",
+            "account_number": number, "account_name": "ADA NWOSU", **over,
+        }
+
+    async def fetch_subaccount(self, code):
+        found = self.subaccounts.get(code, PaystackError("not found", 404))
+        if isinstance(found, Exception):
+            raise found
+        return found
 
     async def initialize_invoice_payment(self, **kw):
         self.initialized.append(kw)
@@ -97,6 +116,8 @@ async def setup(db, monkeypatch, app_client, paystack, smtp_outbox):
     # Only the unique indexes this feature relies on: building all of them for every test is slow
     for name in ("invoice_payments", "payout_accounts", "paystack_events", "invoices"):
         await create_collection_indexes(db, name, [i for i in MONGO_INDEXES[name] if i.get("unique")])
+    monkeypatch.setattr(settings, "PAYOUT_AUTO_CREATE", False)
+    monkeypatch.setattr(settings, "PAYOUT_ALERT_EMAIL", TEAM)
 
 
 @pytest.fixture
@@ -105,7 +126,7 @@ def vendor(db, make_user, as_user):
         user = as_user(await make_user(**{"company_name": "Ada Prints", **fields}))
         if connected:
             await db.payout_accounts.insert_one({
-                "user_id": user.id, "subaccount_code": SUB, "bank_code": "044", "bank_name": "Access Bank",
+                "user_id": user.id, "subaccount_code": SUB, "codes": [SUB], "mode": "test", "bank_code": "044", "bank_name": "Access Bank",
                 "account_last4": "1234", "account_name": "ADA NWOSU", "active": True,
             })
         return user
@@ -187,26 +208,216 @@ def test_fee(amount, pro, expected):
 
 # --- payouts -----------------------------------------------------------------------
 
-async def test_connect_resolves_on_the_server_and_never_stores_the_number(app_client, db, vendor, paystack, smtp_outbox):
+@pytest.fixture
+def admin(make_user):
+    """Admin calls, whoever is signed in."""
+    async def _call(app_client, method, path, **json_body):
+        boss = await make_user(is_admin=True)
+        app.dependency_overrides[get_current_admin_user] = lambda: boss
+        try:
+            return await app_client.request(method, f"/v1/admin/payouts{path}", json=json_body or None)
+        finally:
+            app.dependency_overrides.pop(get_current_admin_user)
+    return _call
+
+
+async def submit(app_client, number=NUMBER, bank="044", name="ADA NWOSU"):
+    return await app_client.put("/v1/payouts", json={"bank_code": bank, "account_number": number, "account_name": name})
+
+
+async def request_id(db, user):
+    return (await db.payout_accounts.find_one({"user_id": user.id}))["request"]["id"]
+
+
+async def approve(app_client, db, admin, user, code, **extra):
+    body = {"request_id": await request_id(db, user), "subaccount_code": code, **extra}
+    return await admin(app_client, "POST", f"/{user.id}/approve", **body)
+
+
+async def test_submitting_waits_for_approval_and_hides_the_number(app_client, db, vendor, make_invoice, paystack, smtp_outbox, admin):
     user = await vendor(connected=False)
-    body = {"bank_code": "044", "account_number": "0123456789"}
-    assert (await app_client.post("/v1/payouts/resolve", json=body)).json() == {"account_name": "ADA NWOSU"}
+    invoice_id = await make_invoice(user)
+    assert (await app_client.get("/v1/payouts")).json()["status"] == "not_set_up"
+    assert (await submit(app_client, name="SOMEONE ELSE")).status_code == 409
 
-    wrong = await app_client.put("/v1/payouts", json={**body, "account_name": "SOMEONE ELSE"})
-    assert wrong.status_code == 409
-    assert not paystack.subaccounts
+    resp = await submit(app_client, name="Ada Nwosu")
+    assert resp.status_code == 200, resp.text
+    body = resp.json()
+    assert (body["status"], body["account"], body["request"]["account_last4"]) == ("pending", None, "6789")
+    assert NUMBER not in resp.text and not paystack.created
+    assert (await detail(app_client, invoice_id))["pay_url"] is None
 
-    ok = await app_client.put("/v1/payouts", json={**body, "account_name": "Ada Nwosu"})
-    assert ok.status_code == 200, ok.text
-    assert ok.json()["connected"] is True and ok.json()["account_last4"] == "6789"
+    # Owner and team are told; neither email has the full number
+    assert sorted(m["To"] for m in smtp_outbox) == sorted([user.email, TEAM])
+    team = next(text_of(m) for m in smtp_outbox if m["To"] == TEAM)
+    assert all(x in team for x in (user.email, "Ada Prints", "Access Bank", "6789")) and "ADA NWOSU" not in team
+    assert all(NUMBER not in text_of(m) and NUMBER not in m.as_string() for m in smtp_outbox)
+
+    row = (await admin(app_client, "GET", "")).json()["items"][0]
+    assert row["request"]["account_number"] == NUMBER and row["request"]["name_checked"] is True
+
+
+async def test_admin_payouts_are_for_admins(app_client, vendor):
+    user = await vendor()
+    assert (await app_client.get("/v1/admin/payouts")).status_code == 403
+    for path, body in (("approve", {"request_id": "x", "subaccount_code": SUB}), ("needs-fixing", {"request_id": "x", "reason": "bad"}), ("off", {})):
+        assert (await app_client.post(f"/v1/admin/payouts/{user.id}/{path}", json=body)).status_code == 403
+
+
+async def test_name_is_typed_when_the_lookup_is_down(app_client, db, vendor, paystack):
+    user = await vendor(connected=False)
+    paystack.lookup_error = PaystackError("daily limit", 429)
+    resp = await app_client.post("/v1/payouts/resolve", json={"bank_code": "044", "account_number": NUMBER})
+    assert resp.status_code == 200 and resp.json() == {"account_name": None}
+    assert (await submit(app_client, name="Ada  Typed")).json()["request"]["account_name"] == "Ada Typed"
+    assert (await db.payout_accounts.find_one({"user_id": user.id}))["request"]["name_checked"] is False
+
+
+async def test_payment_refused_while_pending(app_client, db, vendor, make_invoice, paystack):
+    user = await vendor(connected=False)
+    await submit(app_client)
+    invoice_id = await make_invoice(user, pay_token="tok-pending")
+    assert (await app_client.get("/v1/pay/tok-pending")).json()["payable"] is False
+    assert (await checkout(app_client, "tok-pending")).status_code == 409
+    await db.payout_accounts.update_one({"user_id": user.id}, {"$set": {"request.status": "needs_fixing"}})
+    assert (await checkout(app_client, "tok-pending")).status_code == 409
+    assert not paystack.initialized and (await detail(app_client, invoice_id))["pay_qr"] is None
+
+
+async def test_approval_activates_and_erases_the_number(app_client, db, vendor, make_invoice, paystack, admin, smtp_outbox):
+    user = await vendor(connected=False)
+    await submit(app_client)
+    paystack.has_subaccount("ACCT_new1", NUMBER)
+    smtp_outbox.clear()
+    resp = await approve(app_client, db, admin, user, " ACCT_new1 ")
+    assert resp.status_code == 200, resp.text
     row = await db.payout_accounts.find_one({"user_id": user.id})
-    assert row["subaccount_code"] == SUB and "0123456789" not in json.dumps(row, default=str)
+    assert (row["subaccount_code"], row["mode"], row["checked_with_paystack"]) == ("ACCT_new1", "test", True)
+    assert "request" not in row and NUMBER not in json.dumps(row, default=str)
+    assert (await app_client.get("/v1/payouts")).json()["status"] == "active"
+    assert [m["To"] for m in smtp_outbox] == [user.email]
     assert await db.product_events.count_documents({"name": "payouts_connected", "user_id": user.id}) == 1
-    assert len(smtp_outbox) == 1 and "0123456789" not in smtp_outbox[0].as_string()
 
-    again = await app_client.put("/v1/payouts", json={"bank_code": "057", "account_number": "1111111111", "account_name": "ADA NWOSU"})
-    assert again.status_code == 200
-    assert len(paystack.subaccounts) == 1 and paystack.updated[0][0] == SUB  # updated, not duplicated
+    token = await token_for(app_client, await make_invoice(user))
+    assert (await checkout(app_client, token)).status_code == 200
+    assert paystack.initialized[0]["subaccount"] == "ACCT_new1"
+
+
+@pytest.mark.parametrize("over,word", [
+    ({"account_number": "1111111111"}, "account number"),
+    ({"account_number": "******1111"}, "account number"),
+    ({"bank": 21, "settlement_bank": "Zenith Bank"}, "bank"),
+    ({"domain": "live"}, "live"),
+    ({"active": False}, "switched off"),
+])
+async def test_approval_refused_on_mismatch_even_when_confirmed(app_client, db, vendor, paystack, admin, over, word, caplog):
+    user = await vendor(connected=False)
+    await submit(app_client)
+    paystack.has_subaccount("ACCT_new1", NUMBER, **over)
+    with caplog.at_level("DEBUG"):
+        resp = await approve(app_client, db, admin, user, "ACCT_new1", confirmed=True)
+    assert resp.status_code == 409 and resp.json()["code"] == "mismatch" and word in resp.json()["detail"]
+    row = await db.payout_accounts.find_one({"user_id": user.id})
+    assert row["active"] is False and "codes" not in row and row["request"]["account_number"] == NUMBER
+    assert NUMBER not in caplog.text
+
+
+async def test_unfetchable_subaccount_needs_a_hand_check(app_client, db, vendor, paystack, admin):
+    user = await vendor(connected=False)
+    await submit(app_client)
+    assert (await approve(app_client, db, admin, user, "ACCT_none", confirmed=True)).json()["code"] == "refused"  # 404
+    assert (await approve(app_client, db, admin, user, "../bank")).status_code == 409
+
+    paystack.subaccounts["ACCT_new1"] = PaystackError("forbidden", 403)
+    first = await approve(app_client, db, admin, user, "ACCT_new1")
+    assert first.status_code == 409 and first.json()["code"] == "needs_confirmation"
+    assert first.json()["details"]["submitted"]["account_number"] == NUMBER
+    assert (await app_client.get("/v1/payouts")).json()["status"] == "pending"
+    assert (await approve(app_client, db, admin, user, "ACCT_new1", confirmed=True)).status_code == 200
+    assert (await db.payout_accounts.find_one({"user_id": user.id}))["checked_with_paystack"] is False
+
+
+async def test_one_code_never_belongs_to_two_users(app_client, db, vendor, paystack, admin):
+    await vendor()  # has SUB
+    user = await vendor(connected=False)
+    await submit(app_client)
+    paystack.has_subaccount(SUB, NUMBER)
+    resp = await approve(app_client, db, admin, user, SUB)
+    assert resp.status_code == 409 and "another user" in resp.json()["detail"]
+    # The database refuses too, whatever the code above does
+    with pytest.raises(DuplicateKeyError):
+        await db.payout_accounts.update_one({"user_id": user.id}, {"$addToSet": {"codes": SUB}})
+
+
+async def test_bank_change_keeps_the_old_account_until_approved(app_client, db, vendor, make_invoice, paystack, admin):
+    user = await vendor()
+    token = await token_for(app_client, await make_invoice(user))
+    body = (await submit(app_client)).json()
+    assert (body["status"], body["account"]["account_last4"], body["request"]["account_last4"]) == ("active", "1234", "6789")
+    stale = await request_id(db, user)
+
+    await admin(app_client, "POST", f"/{user.id}/needs-fixing", request_id=stale, reason="The name is not yours")
+    body = (await app_client.get("/v1/payouts")).json()
+    assert (body["status"], body["request"]["status"], body["reason"]) == ("active", "needs_fixing", "The name is not yours")
+    await checkout(app_client, token)
+    assert paystack.initialized[-1]["subaccount"] == SUB
+
+    await submit(app_client, number="2222222222")
+    paystack.has_subaccount("ACCT_new1", "2222222222")
+    old = await admin(app_client, "POST", f"/{user.id}/approve", request_id=stale, subaccount_code="ACCT_new1")
+    assert old.status_code == 409  # the page the admin had open is out of date
+    assert (await approve(app_client, db, admin, user, "ACCT_new1")).status_code == 200
+    await checkout(app_client, token)
+    assert paystack.initialized[-1]["subaccount"] == "ACCT_new1"
+    assert (await db.payout_accounts.find_one({"user_id": user.id}))["codes"] == [SUB, "ACCT_new1"]  # SUB stays theirs
+
+
+async def test_needs_fixing_and_switch_off(app_client, db, vendor, make_invoice, paystack, admin):
+    user = await vendor(connected=False)
+    await submit(app_client)
+    assert (await admin(app_client, "POST", f"/{user.id}/needs-fixing", request_id=await request_id(db, user), reason="Wrong bank")).status_code == 204
+    body = (await app_client.get("/v1/payouts")).json()
+    assert (body["status"], body["reason"]) == ("needs_fixing", "Wrong bank")
+    assert (await submit(app_client)).json()["status"] == "pending"
+
+    paystack.has_subaccount("ACCT_new1", NUMBER)
+    await approve(app_client, db, admin, user, "ACCT_new1")
+    token = await token_for(app_client, await make_invoice(user))
+    assert (await admin(app_client, "POST", f"/{user.id}/off", reason="Your bank rejected a payment")).status_code == 204
+    body = (await app_client.get("/v1/payouts")).json()
+    assert (body["status"], body["reason"]) == ("needs_fixing", "Your bank rejected a payment")
+    assert (await checkout(app_client, token)).status_code == 409 and not paystack.initialized
+    await submit(app_client)
+    await admin(app_client, "POST", f"/{user.id}/needs-fixing", request_id=await request_id(db, user), reason="Older reason")
+    await admin(app_client, "POST", f"/{user.id}/off", reason="Newer reason")
+    assert (await app_client.get("/v1/payouts")).json()["reason"] == "Newer reason"
+
+
+async def test_code_from_the_other_mode_is_never_used(app_client, db, vendor, make_invoice, paystack, monkeypatch):
+    user = await vendor()
+    token = await token_for(app_client, await make_invoice(user))
+    monkeypatch.setattr(settings, "PAYSTACK_SECRET_KEY", "sk_live_not_a_real_key")
+    assert (await checkout(app_client, token)).status_code == 409
+    assert (await app_client.get("/v1/payouts")).json()["status"] == "not_set_up" and not paystack.initialized
+
+
+async def test_auto_create_only_when_switched_on(app_client, db, vendor, paystack, monkeypatch):
+    monkeypatch.setattr(settings, "PAYOUT_AUTO_CREATE", True)
+    await vendor(connected=False)
+    assert (await submit(app_client)).json()["status"] == "active" and len(paystack.created) == 1
+
+    async def refused(**kw):
+        raise PaystackError("We cannot add subaccount at the moment", 403)
+    paystack.create_subaccount = refused
+    await vendor(connected=False)
+    assert (await submit(app_client)).json()["status"] == "pending"
+
+
+async def test_account_number_is_not_logged_by_the_http_client(caplog):
+    transport = httpx.MockTransport(lambda r: httpx.Response(200, json={"status": True, "data": {"account_name": "ADA"}}))
+    with caplog.at_level("INFO"):
+        assert await PaystackClient(SECRET, "https://paystack.test", transport).resolve_account(NUMBER, "044") == "ADA"
+    assert NUMBER not in caplog.text
 
 
 async def test_resolve_unknown_account_is_a_readable_400(app_client, vendor):
@@ -345,7 +556,10 @@ async def test_wrong_charge_never_marks_paid(app_client, db, open_checkout, pays
     doc = await stored(db, invoice_id)
     assert doc["status"] == "sent" and not doc.get("payments")
     assert (await db.invoice_payments.find_one({"reference": reference}))["status"] == "mismatch"
-    assert not smtp_outbox
+    # The team is alerted once, the vendor is not told they were paid
+    await send_webhook(app_client, {**data, "reference": reference})
+    assert [m["To"] for m in smtp_outbox] == [TEAM] and reference in text_of(smtp_outbox[0])
+    assert ("wrong account" in text_of(smtp_outbox[0])) is ("subaccount" in over)
 
 
 async def test_webhook_amount_is_not_trusted_over_verify(app_client, db, open_checkout, paystack):
@@ -355,10 +569,17 @@ async def test_webhook_amount_is_not_trusted_over_verify(app_client, db, open_ch
     assert (await stored(db, invoice_id))["status"] == "sent"
 
 
-async def test_unknown_reference_is_ignored(app_client, db, vendor, paystack):
-    await vendor()
-    resp = await send_webhook(app_client, {"id": 1, "reference": "INVPAY-unknown", "status": "success", "amount": 1})
+@pytest.mark.parametrize("reference", ["INVPAY-unknown", "otherservice_123", None, 42])
+async def test_unknown_reference_is_ignored(app_client, db, vendor, make_invoice, paystack, smtp_outbox, reference):
+    user = await vendor()
+    invoice_id = await make_invoice(user)
+    resp = await send_webhook(app_client, {
+        "id": 1, "reference": reference, "status": "success", "amount": 5000000, "currency": "NGN", "customer": {"email": user.email},
+    })
     assert resp.status_code == 200 and paystack.verify_calls == 0
+    assert (await stored(db, invoice_id))["status"] == "sent" and not smtp_outbox
+    assert await db.paystack_events_failed.count_documents({}) == 0
+    assert (await db.users.find_one({"_id": ObjectId(user.id)})).get("is_pro") is not True
 
 
 async def test_verify_outage_asks_paystack_to_retry(app_client, db, open_checkout, paystack):

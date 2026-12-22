@@ -162,8 +162,8 @@ async def test_banks_accounts_and_subaccounts():
             return httpx.Response(200, json={"status": True, "data": {"account_name": " ADA NWOSU "}})
         if path == "/subaccount" and method == "POST":
             return httpx.Response(200, json={"status": True, "data": {"subaccount_code": "ACCT_1"}})
-        assert path == "/subaccount/ACCT_1" and method == "PUT"
-        return httpx.Response(200, json={"status": True, "data": {}})
+        assert path == "/subaccount/ACCT_1" and method == "GET"
+        return httpx.Response(200, json={"status": True, "data": {"subaccount_code": "ACCT_1", "account_number": "0000000000"}})
 
     client = make_client(handler)
     assert [b["code"] for b in await client.list_banks()] == ["044", "001", "057"]
@@ -172,7 +172,7 @@ async def test_banks_accounts_and_subaccounts():
     assert await client.resolve_account("0000000000", "057") == "ADA NWOSU"
     details = dict(business_name="Ada", settlement_bank="057", account_number="0000000000")
     assert await client.create_subaccount(**details) == "ACCT_1"
-    await client.update_subaccount("ACCT_1", **details)
+    assert (await client.fetch_subaccount("ACCT_1"))["account_number"] == "0000000000"
 
 
 async def test_errors_do_not_leak_account_numbers(caplog):

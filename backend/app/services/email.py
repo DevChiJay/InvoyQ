@@ -156,6 +156,41 @@ class EmailService:
             ("See the invoice", url) if url else None,
         )
 
+    def send_payout_details_submitted(self, to_email: str, *, bank_name: str, last4: str, is_change: bool, url: str) -> bool:
+        """Security notice to the account owner: bank details were submitted, nothing has moved yet."""
+        return self._send_notice(
+            to_email, "Bank details submitted on InvoyQ", "We've got your bank details",
+            [
+                f"Bank details for {bank_name}, account ending {last4}, were submitted for your InvoyQ account.",
+                "We're checking the new account. Payments keep going to your current one until that's done."
+                if is_change else "We're setting up your payouts. This usually takes one business day.",
+                "If this wasn't you, change your password now and contact support.",
+            ],
+            ("Check Get paid settings", url),
+        )
+
+    def send_payout_request_alert(
+        self, to_email: str, *, user_email: str, business_name: str, bank_name: str, last4: str, is_change: bool, url: str,
+    ) -> bool:
+        """To the InvoyQ team. Last 4 digits only: full details are shown in the admin area."""
+        return self._send_notice(
+            to_email, f"Payout details {'changed' if is_change else 'submitted'}: {business_name}",
+            "Bank details changed" if is_change else "New payout setup",
+            [f"User: {user_email}", f"Business: {business_name}", f"Bank: {bank_name}", f"Account ending: {last4}"],
+            ("Open Payouts", url),
+        )
+
+    def send_payment_mismatch(self, to_email: str, *, reference: str, invoice_id: str, amount: str, problem: str) -> bool:
+        """To the InvoyQ team: a client paid, but not the way we asked Paystack to charge."""
+        lines = [
+            f"Paystack says {reference} was paid, but the {problem} is not what InvoyQ sent. "
+            f"Expected amount: {amount}. Invoice {invoice_id} was not marked as paid.",
+        ]
+        if problem == "subaccount":
+            lines.append("The money may have gone to the wrong account, including Devchi's own balance.")
+        lines.append("Look up the reference in the Paystack dashboard and sort it out with the vendor.")
+        return self._send_notice(to_email, f"Invoice payment needs checking: {reference}", "Payment doesn't match", lines)
+
     def send_payout_account_changed(self, to_email: str, *, bank_name: str, account_name: str, last4: str, url: str) -> bool:
         """Security notice: where invoice payments go has been set or changed."""
         return self._send_notice(

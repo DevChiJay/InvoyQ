@@ -56,9 +56,10 @@ async def _run_invoice_payment(db, row, key, reference, apply, paystack) -> Dict
     info = {"event": row["event"], "key": key, "user_id": payment.get("user_id"), "applied": False}
     if apply:
         service = InvoicePaymentService(db, paystack or PaystackClient(settings.PAYSTACK_SECRET_KEY))
-        if await service.settle(reference) != SUCCESS:
+        result = await service.settle(reference)
+        await service.notify(reference)  # does nothing unless the payment was applied or didn't match
+        if result != SUCCESS:
             raise RuntimeError("Paystack does not confirm this payment")
-        await service.notify(reference)
         await db.paystack_events_failed.update_one({"_id": row["_id"]}, {"$set": {"resolved_at": datetime.utcnow()}})
         info["applied"] = True
     return info

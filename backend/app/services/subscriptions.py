@@ -317,7 +317,7 @@ class SubscriptionService:
     async def _on_subscription_create(self, data: Dict[str, Any]) -> None:
         sub_code = _subscription_code(data)
         plan = _plan_code(data)
-        if not sub_code or (plan and plan != settings.PAYSTACK_PLAN_CODE_NGN):
+        if not sub_code or not _is_our_plan(plan):
             logger.info("Paystack subscription.create %s not for our plan; ignored", sub_code)
             return
         user = await self._find_user(data)
@@ -347,17 +347,18 @@ class SubscriptionService:
 
     async def _on_status_change(self, name: str, data: Dict[str, Any], status: str) -> None:
         sub_code = _subscription_code(data)
-        user = await self._find_user(data)
+        # Another service shares this Paystack account and may share customers. Without our plan code,
+        # only a subscription we already know is ours; never match on the customer or email.
+        if _is_our_plan(_plan_code(data)):
+            user = await self._find_user(data)
+        else:
+            user = await self.users.get_by_paystack_subscription_code(sub_code) if sub_code else None
         if not user:
             logger.info("Paystack %s %s: no matching user; ignored", name, sub_code)
             return
         current = user.paystack_subscription_code
         if current and sub_code and sub_code != current:
             logger.info("Paystack %s for old subscription %s (user %s); ignored", name, sub_code, user.id)
-            return
-        if not current and not _is_our_plan(_plan_code(data)):
-            logger.info("Paystack %s %s: user %s has no subscription and plan is not ours; ignored",
-                        name, sub_code, user.id)
             return
         end = None
         # not_renew / disable carry the paid period's end, so they may raise it. A failed renewal

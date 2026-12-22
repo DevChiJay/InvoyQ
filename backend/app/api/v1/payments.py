@@ -327,7 +327,7 @@ async def process_invoice_charge(
         upsert=True,
     )
     await db.paystack_events_failed.update_many({"key": key, "resolved_at": None}, {"$set": {"resolved_at": now}})
-    if result == SUCCESS:
+    if result in (SUCCESS, MISMATCH):
         background_tasks.add_task(service.notify, reference)
 
 
