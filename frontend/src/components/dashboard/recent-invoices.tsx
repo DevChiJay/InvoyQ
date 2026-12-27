@@ -8,7 +8,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { EmptyState } from '@/components/shared/empty-state';
 import { Money } from '@/components/shared/money';
 import { StatusBadge } from '@/components/shared/status-badge';
-import { formatDate, formatRelativeDate, invoiceClientName } from '@/lib/format';
+import { formatDate, formatRelativeDate, invoiceClientName, invoiceStatus } from '@/lib/format';
 import type { Invoice } from '@/types/api';
 
 interface RecentInvoicesProps {
@@ -62,7 +62,7 @@ export function RecentInvoices({ invoices, isLoading }: RecentInvoicesProps) {
                   <div className="min-w-0">
                     <div className="flex items-center gap-2">
                       <p className="text-body-strong">{invoice.number}</p>
-                      <StatusBadge status={invoice.status} />
+                      <StatusBadge status={invoiceStatus(invoice)} />
                     </div>
                     <p className="truncate text-small text-fg-muted">
                       {invoiceClientName(invoice)} · {formatRelativeDate(invoice.created_at)}

@@ -233,6 +233,39 @@ export function InvoicePreview({ invoice, client }: InvoicePreviewProps) {
           </div>
         </div>
 
+        {/* Online payment: what has been paid, then the link. The PDF is a picture of this, so
+            invoice-pdf-viewer.tsx puts a real link over [data-pay-link]. */}
+        {invoice.payment_state === "part_paid" && (
+          <div className="mb-5 ml-auto w-full space-y-1 text-base text-black @xl:w-80">
+            <div className="flex justify-between">
+              <span className="font-bold">Paid</span>
+              <span className="font-semibold">{formatCurrency(invoice.amount_paid, invoice.currency)}</span>
+            </div>
+            <div className="flex justify-between font-bold">
+              <span>Balance due</span>
+              <span>{formatCurrency(invoice.balance_due, invoice.currency)}</span>
+            </div>
+          </div>
+        )}
+        {invoice.pay_url && (
+          <a
+            href={invoice.pay_url}
+            target="_blank"
+            rel="noopener noreferrer"
+            data-pay-link
+            className="mb-5 flex items-center gap-4 rounded-lg border-2 border-black p-4"
+          >
+            {invoice.pay_qr && (
+              // eslint-disable-next-line @next/next/no-img-element -- inline data URI
+              <img src={invoice.pay_qr} alt="QR code to pay this invoice" className="size-24 shrink-0" />
+            )}
+            <span className="min-w-0">
+              <span className="block text-base font-bold text-black">Pay securely online</span>
+              <span className="block text-sm break-all text-black underline">{invoice.pay_url}</span>
+            </span>
+          </a>
+        )}
+
         {/* Notes */}
         {invoice.notes && (
           <div className="border-2 border-black rounded-lg p-5 mb-5">

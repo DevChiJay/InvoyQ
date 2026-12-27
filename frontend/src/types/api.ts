@@ -133,8 +133,118 @@ export interface Invoice {
   user_business_info: UserBusinessInfo | null; // NEW
   /** Populated by the API from client_id on list and detail responses. */
   client?: Pick<Client, "id" | "name" | "email"> | null;
+  // Online payments (read-only). Optional: the invoice generator builds previews without them.
+  amount_paid?: string; // Decimal as string
+  balance_due?: string; // Decimal as string
+  payment_state?: PaymentState;
+  paid_at?: string | null; // ISO datetime
+  /** Public pay link and its QR (PNG data URI); single-invoice responses only. */
+  pay_url?: string | null;
+  pay_qr?: string | null;
   created_at: string; // ISO datetime
   updated_at: string; // ISO datetime
+}
+
+/** What the user did to an invoice's status (POST /v1/invoices/{id}/status). */
+export type InvoiceAction = "share" | "undo_share" | "mark_paid" | "mark_unpaid" | "cancel" | "reopen";
+
+export type PaymentState = "unpaid" | "part_paid" | "paid";
+
+export type PayoutState = "not_set_up" | "pending" | "active" | "needs_fixing";
+
+export interface PayoutAccount {
+  bank_name: string;
+  account_name: string;
+  account_last4: string;
+}
+
+export interface PayoutBankDetails {
+  bank_name: string | null;
+  account_number: string | null;
+  account_name: string | null;
+}
+
+/** GET /v1/admin/payouts. Has full account numbers: admin area only. */
+export interface AdminPayout {
+  user_id: string;
+  email: string | null;
+  business_name: string | null;
+  status: PayoutState;
+  off_reason: string | null;
+  account:
+    | (PayoutAccount & {
+        active: boolean;
+        subaccount_code: string;
+        mode: "test" | "live";
+        checked_with_paystack: boolean | null;
+        approved_at: string | null;
+      })
+    | null;
+  request:
+    | (PayoutBankDetails & {
+        id: string;
+        status: "pending" | "needs_fixing";
+        reason: string | null;
+        name_checked: boolean;
+        submitted_at: string;
+      })
+    | null;
+}
+
+/** 409 from POST /v1/admin/payouts/{user_id}/approve. */
+export interface PayoutApprovalError {
+  code: "refused" | "mismatch" | "needs_confirmation";
+  detail: string;
+  details: { submitted: PayoutBankDetails; paystack: PayoutBankDetails; problem: string | null } | null;
+}
+
+/** GET /v1/payouts: the bank account invoice payments settle to. */
+export interface PayoutStatus {
+  available: boolean;
+  status: PayoutState;
+  /** What needs fixing, when the status or the request says so. */
+  reason: string | null;
+  /** Where payments go now; null unless the status is "active". */
+  account: PayoutAccount | null;
+  /** Details waiting for approval. With an active account, this is a bank change. */
+  request: (PayoutAccount & { status: "pending" | "needs_fixing" }) | null;
+  fee_percent: string;
+  fee_cap: string; // naira
+  paystack_fee_text: string;
+  pro_removes_fee?: boolean;
+}
+
+export interface Bank {
+  name: string;
+  code: string;
+}
+
+export interface PaymentNotice {
+  reference: string;
+  invoice_id: string | null;
+  invoice_number: string;
+  amount: string;
+  currency: string;
+  paid_at: string;
+}
+
+/** What the public pay page may see of an invoice (GET /v1/pay/{token}). */
+export interface PublicInvoice {
+  business_name: string;
+  business_logo_url: string | null;
+  number: string;
+  issued_date: string | null;
+  due_date: string | null;
+  currency: string;
+  items: Array<{ description: string; quantity: string; amount: string }>;
+  total: string;
+  amount_paid: string;
+  balance_due: string;
+  payment_state: PaymentState;
+  paid_at: string | null;
+  cancelled: boolean;
+  payable: boolean;
+  needs_email: boolean;
 }
 
 export interface ProductItemReference {
@@ -147,7 +257,7 @@ export interface InvoiceCreate {
   number?: string;
   status?: string;
   issued_date?: string;
-  due_date?: string;
+  due_date?: string | null; // null = no due date
   currency?: string;
   discount?: string; // Decimal as string (percentage 0-100)
   subtotal?: string; // Decimal as string
@@ -164,7 +274,7 @@ export interface InvoiceUpdate {
   number?: string;
   status?: string;
   issued_date?: string;
-  due_date?: string;
+  due_date?: string | null; // null = no due date
   currency?: string;
   discount?: string; // Decimal as string (percentage 0-100)
   subtotal?: string; // Decimal as string
@@ -207,6 +317,8 @@ export interface InvoiceStats {
   total_revenue: string; // Decimal as string
   paid_amount: string; // Decimal as string
   pending_amount: string; // Decimal as string
+  owed_amount: string; // Decimal as string: still to come on sent and overdue invoices
+  owed_count: number;
   draft_amount: string; // Decimal as string
   overdue_amount: string; // Decimal as string
   cancelled_amount: string; // Decimal as string

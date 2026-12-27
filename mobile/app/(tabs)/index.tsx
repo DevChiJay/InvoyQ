@@ -31,10 +31,12 @@ import {
 } from "@/hooks/useProducts";
 import { useClients, useClientStats, CLIENT_KEYS } from "@/hooks/useClients";
 import { USAGE_KEYS } from "@/hooks/useUsage";
+import { PAYOUT_KEYS } from "@/hooks/usePayouts";
 import { UsageCard } from "@/components/ui/UsageCard";
+import { PaymentNotices } from "@/components/ui/PaymentNotices";
 import { ProBadge } from "@/components/ui/ProBadge";
 import { isProActive } from "@/utils/plan";
-import { formatCurrency, formatDate } from "@/utils/formatters";
+import { formatCurrency, formatDate, invoiceStatusLabel } from "@/utils/formatters";
 import { router, useNavigation } from "expo-router";
 import { useTheme } from "@/hooks/useTheme";
 import { GradientCard } from "@/components/ui/GradientCard";
@@ -76,6 +78,7 @@ export default function DashboardScreen() {
           PRODUCT_KEYS.all,
           CLIENT_KEYS.all,
           USAGE_KEYS.all,
+          PAYOUT_KEYS.notices,
         ].map((queryKey) => queryClient.refetchQueries({ queryKey })),
       );
     } finally {
@@ -110,13 +113,16 @@ export default function DashboardScreen() {
 
   // Use accurate stats from API instead of calculating from limited list
   const stats = statsData?.stats;
-  const totalRevenue = stats ? parseFloat(stats.total_revenue) : 0;
+  const totalRevenue = stats ? parseFloat(stats.paid_amount) : 0;
   const collectedAmount = stats ? parseFloat(stats.paid_amount) : 0;
-  const pendingAmount = stats ? parseFloat(stats.pending_amount) : 0;
+  // Sent and overdue invoices; drafts and cancelled ones aren't owed
+  const owedAmount = stats ? parseFloat(stats.owed_amount ?? stats.pending_amount) : 0;
   const paidInvoices = stats?.paid_count || 0;
   const totalInvoices = stats?.total_count || 0;
+  const billedInvoices =
+    paidInvoices + (stats ? stats.pending_count + stats.overdue_count : 0);
   const collectionRate =
-    totalInvoices > 0 ? (paidInvoices / totalInvoices) * 100 : 0;
+    billedInvoices > 0 ? (paidInvoices / billedInvoices) * 100 : 0;
 
   // Client and product stats from dedicated endpoints
   const totalClients = clientStatsData?.stats?.total_count || 0;
@@ -204,6 +210,8 @@ export default function DashboardScreen() {
             </View>
           </View>
         </View>
+
+        <PaymentNotices style={styles.paymentNotices} />
 
         {/* Stats Cards */}
         <View style={styles.statsSection}>
@@ -435,7 +443,7 @@ export default function DashboardScreen() {
               Collection Rate
             </Text>
             <Badge
-              label={`${paidInvoices}/${totalInvoices} paid`}
+              label={`${paidInvoices}/${billedInvoices} paid`}
               variant="success"
               size="sm"
             />
@@ -471,7 +479,7 @@ export default function DashboardScreen() {
                 <Text
                   style={[styles.collectionStatValue, { color: colors.errorText }]}
                 >
-                  {formatCurrency(pendingAmount)}
+                  {formatCurrency(owedAmount)}
                 </Text>
                 <Text
                   style={[
@@ -479,7 +487,7 @@ export default function DashboardScreen() {
                     { color: colors.textSecondary },
                   ]}
                 >
-                  Pending
+                  Owed to you
                 </Text>
               </View>
             </View>
@@ -563,7 +571,7 @@ export default function DashboardScreen() {
                       {formatCurrency(invoice.total || "0", invoice.currency)}
                     </Text>
                     <Badge
-                      label={invoice.status.toUpperCase()}
+                      label={invoiceStatusLabel(invoice)}
                       variant={
                         invoice.status === "paid"
                           ? "success"
@@ -667,6 +675,10 @@ const styles = StyleSheet.create({
   header: {
     padding: Spacing.lg,
     paddingBottom: Spacing.md,
+  },
+  paymentNotices: {
+    marginHorizontal: Spacing.lg,
+    marginBottom: Spacing.sm,
   },
   statsSection: {
     overflow: "hidden",

@@ -9,6 +9,7 @@ export interface DashboardStats {
   totalClients: number;
   totalInvoices: number;
   totalRevenue: number;
+  owedAmount: number;
   overdueInvoices: number;
   paidInvoices: number;
   unpaidInvoices: number;
@@ -87,9 +88,10 @@ export const useDashboardStats = () => {
         totalClients: clientStats.total_count,
         totalInvoices: invoiceStats.total_count,
         totalRevenue: parseDecimal(invoiceStats.paid_amount),
+        owedAmount: parseDecimal(invoiceStats.owed_amount),
         overdueInvoices: invoiceStats.overdue_count,
         paidInvoices: invoiceStats.paid_count,
-        unpaidInvoices: invoiceStats.pending_count + invoiceStats.draft_count,
+        unpaidInvoices: invoiceStats.owed_count,
         totalProducts: productStats.total_count,
         totalInventoryValue: parseDecimal(productStats.total_inventory_value),
         monthlyExpenses,

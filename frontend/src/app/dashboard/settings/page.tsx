@@ -13,7 +13,8 @@ import {
 import { ProfileSettingsForm } from "@/components/settings/profile-settings-form";
 import { BusinessSettingsForm } from "@/components/settings/business-settings-form";
 import { SecuritySettingsForm } from "@/components/settings/security-settings-form";
-import { User, Building2, Shield } from "lucide-react";
+import { GetPaidForm } from "@/components/settings/get-paid-form";
+import { User, Building2, Landmark, Shield } from "lucide-react";
 import { toast } from "sonner";
 
 export default function SettingsPage() {
@@ -61,7 +62,7 @@ export default function SettingsPage() {
         onValueChange={setActiveTab}
         className="space-y-6"
       >
-        <TabsList className="grid w-full grid-cols-3">
+        <TabsList className="grid h-auto w-full grid-cols-2 sm:grid-cols-4">
           <TabsTrigger value="profile" className="flex items-center gap-2">
             <User className="h-4 w-4" />
             Profile
@@ -69,6 +70,10 @@ export default function SettingsPage() {
           <TabsTrigger value="business" className="flex items-center gap-2">
             <Building2 className="h-4 w-4" />
             Business Details
+          </TabsTrigger>
+          <TabsTrigger value="get-paid" className="flex items-center gap-2">
+            <Landmark className="h-4 w-4" />
+            Get paid
           </TabsTrigger>
           <TabsTrigger value="security" className="flex items-center gap-2">
             <Shield className="h-4 w-4" />
@@ -100,6 +105,20 @@ export default function SettingsPage() {
             </CardHeader>
             <CardContent>
               <BusinessSettingsForm />
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        <TabsContent value="get-paid" className="space-y-4">
+          <Card>
+            <CardHeader>
+              <CardTitle>Get paid</CardTitle>
+              <CardDescription>
+                Clients pay your invoices online and the money goes to this bank account
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <GetPaidForm />
             </CardContent>
           </Card>
         </TabsContent>

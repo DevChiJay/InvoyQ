@@ -1,4 +1,4 @@
-from typing import List, Optional
+from typing import List, Literal, Optional
 from decimal import Decimal, ROUND_HALF_UP
 from datetime import date
 import datetime as dt
@@ -11,12 +11,13 @@ from app.db.mongo import get_database, mongodb
 from app.repositories.user_repository import UserInDB
 from app.repositories.client_repository import ClientRepository
 from app.repositories.invoice_repository import InvoiceRepository
-from app.repositories.product_repository import ProductRepository
 from app.schemas.invoice_mongo import (
-    InvoiceCreate, InvoiceOut, InvoiceUpdate, UserBusinessInfo,
+    InvoiceCreate, InvoiceInDB, InvoiceOut, InvoiceUpdate, UserBusinessInfo,
     InvoiceStatsResponse, InvoiceListResponse
 )
 from app.services.email import email_service
+from app.services.invoice_payments import InvoicePaymentService, qr_data_uri
+from app.services.invoice_status import SHARE, UNDO_SHARE, InvoiceStatusService, StatusError
 from app.services.plans import INVOICES, UsageService
 from app.utils.platform import PLATFORM_HEADER, client_platform_for_limits
 from app.utils.transactions import transaction_session
@@ -43,6 +44,21 @@ def _create_user_business_info(user: UserInDB) -> UserBusinessInfo:
     )
 
 
+async def _add_pay_link(db: AsyncIOMotorDatabase, invoice: InvoiceInDB, out: InvoiceOut) -> None:
+    out.pay_url = await InvoicePaymentService(db).pay_url(invoice)
+    out.pay_qr = qr_data_uri(out.pay_url) if out.pay_url else None
+
+
+async def _invoice_out(db: AsyncIOMotorDatabase, user: UserInDB, invoice: InvoiceInDB) -> InvoiceOut:
+    """Single-invoice response: business info, client and pay link included."""
+    client = await ClientRepository(db).get_by_id_and_user(client_id=invoice.client_id, user_id=str(user.id))
+    out = InvoiceOut(**invoice.model_dump())
+    out.user_business_info = _create_user_business_info(user)
+    out.client = client.model_dump() if client else None
+    await _add_pay_link(db, invoice, out)
+    return out
+
+
 @router.get("/invoices", response_model=InvoiceListResponse)
 async def list_invoices(
     limit: int = Query(50, ge=1, le=500),
@@ -64,6 +80,7 @@ async def list_invoices(
     Supports search by invoice number or client name.
     Returns paginated results with metadata (total, has_more).
     """
+    await InvoiceStatusService(db).refresh_overdue(str(current_user.id))
     repo = InvoiceRepository(db)
     client_repo = ClientRepository(db)
 
@@ -137,7 +154,7 @@ async def get_invoice_stats(
     Get invoice statistics for the authenticated user.
     
     Returns aggregated statistics including:
-    - Total revenue across all invoices
+    - Total revenue (paid invoices only) and what is still owed (sent and overdue)
     - Amount and count by status (paid, pending, draft, overdue, cancelled)
     - Optional filtering by date range and currency
     
@@ -149,6 +166,7 @@ async def get_invoice_stats(
     - date_to: End date for filtering invoices by issued_date
     - currency: Filter by specific currency code
     """
+    await InvoiceStatusService(db).refresh_overdue(str(current_user.id))
     repo = InvoiceRepository(db)
     
     # Get aggregated stats
@@ -297,30 +315,14 @@ async def create_invoice(
         await usage.refund(ticket)
         raise
 
-    # Reduce product quantities if product_items are provided
-    if payload.product_items:
-        product_repo = ProductRepository(db)
-        for product_item in payload.product_items:
-            try:
-                # Adjust quantity (negative to reduce)
-                quantity_to_reduce = -int(Decimal(product_item.quantity))
-                await product_repo.adjust_quantity(
-                    product_id=product_item.product_id,
-                    user_id=str(current_user.id),
-                    adjustment=quantity_to_reduce
-                )
-            except ValueError as e:
-                # If insufficient quantity, log warning but don't fail invoice creation
-                # The invoice is already created, so we just warn about inventory issue
-                print(f"Warning: Could not reduce quantity for product {product_item.product_id}: {str(e)}")
-            except Exception as e:
-                # Log any other errors but continue
-                print(f"Error adjusting product quantity: {str(e)}")
+    # A draft leaves stock alone; it is taken when the invoice is sent or paid
+    await InvoiceStatusService(db).sync_stock(invoice.id)
     
     # Add user business info and client data
     invoice_out = InvoiceOut(**invoice.model_dump())
     invoice_out.user_business_info = _create_user_business_info(current_user)
     invoice_out.client = client.model_dump() if client else None
+    await _add_pay_link(db, invoice, invoice_out)
     
     return invoice_out
 
@@ -337,7 +339,7 @@ async def get_invoice(
     Returns 404 if invoice doesn't exist or doesn't belong to the user.
     """
     repo = InvoiceRepository(db)
-    client_repo = ClientRepository(db)
+    await InvoiceStatusService(db).refresh_overdue(str(current_user.id))
     
     invoice = await repo.get_by_id_and_user(
         invoice_id=invoice_id,
@@ -347,18 +349,7 @@ async def get_invoice(
     if not invoice:
         raise HTTPException(status_code=404, detail="Invoice not found")
     
-    # Get client data
-    client = await client_repo.get_by_id_and_user(
-        client_id=invoice.client_id,
-        user_id=str(current_user.id)
-    )
-    
-    # Add user business info and client
-    invoice_out = InvoiceOut(**invoice.model_dump())
-    invoice_out.user_business_info = _create_user_business_info(current_user)
-    invoice_out.client = client.model_dump() if client else None
-    
-    return invoice_out
+    return await _invoice_out(db, current_user, invoice)
 
 
 @router.put("/invoices/{invoice_id}", response_model=InvoiceOut)
@@ -375,7 +366,6 @@ async def update_invoice(
     Returns 404 if invoice doesn't exist or doesn't belong to the user.
     """
     repo = InvoiceRepository(db)
-    client_repo = ClientRepository(db)
     
     # Check if invoice exists and belongs to user
     existing_invoice = await repo.get_by_id_and_user(
@@ -393,18 +383,38 @@ async def update_invoice(
         invoice_data=payload
     )
     
-    # Get client data
-    client = await client_repo.get_by_id_and_user(
-        client_id=invoice.client_id,
-        user_id=str(current_user.id)
-    )
+    service = InvoiceStatusService(db)
+    await service.sync_stock(invoice_id)
+    await service.refresh_overdue(str(current_user.id))
+    invoice = await repo.get_by_id_and_user(invoice_id=invoice_id, user_id=str(current_user.id)) or invoice
     
-    # Add user business info and client
-    invoice_out = InvoiceOut(**invoice.model_dump())
-    invoice_out.user_business_info = _create_user_business_info(current_user)
-    invoice_out.client = client.model_dump() if client else None
-    
-    return invoice_out
+    return await _invoice_out(db, current_user, invoice)
+
+
+class InvoiceStatusRequest(BaseModel):
+    action: Literal["share", "undo_share", "mark_paid", "mark_unpaid", "cancel", "reopen"]
+
+
+@router.post("/invoices/{invoice_id}/status", response_model=InvoiceOut)
+async def change_invoice_status(
+    invoice_id: str,
+    request: InvoiceStatusRequest,
+    db: AsyncIOMotorDatabase = Depends(get_database),
+    current_user: UserInDB = Depends(get_current_user)
+):
+    """
+    Change an invoice's status by what the user did.
+
+    `share` turns a draft into Sent and answers with its live `pay_url`; call it before the link or
+    the PDF leaves the user's hands. 409 with a readable `detail` when the change isn't allowed.
+    """
+    try:
+        invoice = await InvoiceStatusService(db).change(str(current_user.id), invoice_id, request.action)
+    except StatusError as exc:
+        raise HTTPException(status_code=409, detail=str(exc))
+    if not invoice:
+        raise HTTPException(status_code=404, detail="Invoice not found")
+    return await _invoice_out(db, current_user, invoice)
 
 
 @router.delete("/invoices/{invoice_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -447,7 +457,7 @@ async def send_invoice_email(
     Send invoice via email to client.
     
     If email is not provided, uses the client's email from the invoice.
-    Updates invoice status to 'sent' if currently 'draft'.
+    A draft becomes Sent first, so the pay link in the email works; it goes back if the email fails.
     """
     repo = InvoiceRepository(db)
     client_repo = ClientRepository(db)
@@ -479,14 +489,15 @@ async def send_invoice_email(
             detail="Client email not found. Please provide an email address."
         )
     
-    # Update status to sent if it's draft
-    if invoice.status == "draft":
-        await repo.update_invoice(
-            invoice_id=invoice_id,
-            user_id=str(current_user.id),
-            invoice_data=InvoiceUpdate(status="sent")
-        )
+    was_draft = invoice.status == "draft"
+    status_service = InvoiceStatusService(db)
+    try:
+        invoice = await status_service.change(str(current_user.id), invoice_id, SHARE) or invoice
+    except StatusError as exc:
+        raise HTTPException(status_code=409, detail=str(exc))
     
+    pay_url = await InvoicePaymentService(db).pay_url(invoice)
+
     # Prepare invoice data for email/PDF
     invoice_data = {
         'number': invoice.number or "Draft",
@@ -498,7 +509,10 @@ async def send_invoice_email(
         'tax': float(invoice.tax) if invoice.tax else 0,
         'total': float(invoice.total) if invoice.total else 0,
         'notes': invoice.notes or "",
-        'payment_link': invoice.payment_link or "",
+        'payment_link': pay_url or invoice.payment_link or "",
+        'pay_qr': qr_data_uri(pay_url) if pay_url else "",
+        'amount_paid': float(invoice.amount_paid),
+        'balance_due': float(invoice.balance_due),
         'items': [
             {
                 'description': item.description,
@@ -540,6 +554,11 @@ async def send_invoice_email(
             attach_pdf=True
         )
     except Exception as e:
+        if was_draft:
+            try:
+                await status_service.change(str(current_user.id), invoice_id, UNDO_SHARE)
+            except StatusError:
+                pass  # already being paid through a link shared another way
         raise HTTPException(
             status_code=500,
             detail=f"Failed to send email: {str(e)}"

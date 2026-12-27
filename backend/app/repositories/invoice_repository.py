@@ -9,10 +9,24 @@ from motor.motor_asyncio import AsyncIOMotorDatabase, AsyncIOMotorClientSession
 from app.repositories.base import BaseRepository
 from app.schemas.invoice_mongo import (
     InvoiceOut, InvoiceCreate, InvoiceUpdate, InvoiceInDB,
-    InvoiceEvent, InvoiceStats
+    InvoiceEvent, InvoiceStats, OWED_STATUSES, UNPAID_STATUSES
 )
+from app.services.growth.schedule import LAGOS
 from typing import List, Optional, Dict, Any
 from datetime import datetime, date
+
+
+def lagos_today() -> date:
+    return datetime.now(LAGOS).date()
+
+
+def status_event(old: str, new: str, by: str) -> Dict[str, Any]:
+    """Entry for an invoice's ``events``. ``by`` is the action, or "edit" / "due_date"."""
+    return {
+        "action": "status_changed",
+        "timestamp": datetime.utcnow(),
+        "details": {"old_status": old, "new_status": new, "by": by},
+    }
 
 
 class InvoiceRepository(BaseRepository[InvoiceInDB]):
@@ -114,6 +128,8 @@ class InvoiceRepository(BaseRepository[InvoiceInDB]):
             "client_id": client_id,
             "created_at": now,
             "updated_at": now,
+            "sent_at": now if doc["status"] == "sent" else None,
+            "stock_held": False,  # InvoiceStatusService.sync_stock takes it when the status calls for it
             "events": [
                 {
                     "action": "created",
@@ -318,40 +334,57 @@ class InvoiceRepository(BaseRepository[InvoiceInDB]):
         Returns:
             Updated invoice or None if not found/not owned
         """
-        from app.repositories.base import _serialize_for_mongo
-        
         # First check ownership
         existing = await self.get_by_id_and_user(invoice_id, user_id)
         if not existing:
             return None
         
-        # Track status changes
+        invoice_data = self._respect_payments(existing, invoice_data)
+
         update_dict = invoice_data.model_dump(exclude_unset=True)
-        if "status" in update_dict and update_dict["status"] != existing.status:
-            # Append status change event
-            event = InvoiceEvent(
-                action="status_changed",
-                timestamp=datetime.utcnow(),
-                details={
-                    "old_status": existing.status,
-                    "new_status": update_dict["status"]
-                }
-            )
-            
-            # Serialize event data
-            event_data = _serialize_for_mongo(event.model_dump())
-            
-            # Use $push to append event
+        if update_dict.get("status") is None:
+            update_dict.pop("status", None)
+        due = update_dict.get("due_date", existing.due_date)
+        if (
+            existing.status == "overdue"
+            and update_dict.get("status", "overdue") == "overdue"
+            and due != existing.due_date
+            and (due is None or due >= lagos_today())
+        ):
+            update_dict["status"] = "sent"  # a later due date: not overdue any more
+
+        new_status = update_dict.get("status", existing.status)
+        if new_status != existing.status:
             await self.collection.update_one(
                 {"_id": self._to_object_id(invoice_id)},
-                {
-                    "$push": {"events": event_data},
-                    "$set": {"updated_at": datetime.utcnow()}
-                }
+                {"$push": {"events": status_event(existing.status, new_status, "edit")}},
             )
-        
-        return await self.update(invoice_id, invoice_data)
-    
+            if new_status == "sent":
+                update_dict["sent_at"] = existing.sent_at or datetime.utcnow()
+            elif new_status == "draft":
+                update_dict["sent_at"] = None
+        if (new_status == "paid") != (existing.status == "paid"):
+            update_dict["paid_at"] = datetime.utcnow() if new_status == "paid" else None
+        return await self.update(invoice_id, update_dict)
+
+    @staticmethod
+    def _respect_payments(existing: InvoiceInDB, data: InvoiceUpdate) -> InvoiceUpdate:
+        """Keep the status in step with what was paid online.
+
+        A form opened before the payment must not undo "paid", and raising the total of a paid
+        invoice reopens the difference.
+        """
+        if not existing.amount_paid_kobo:
+            return data
+        total = data.total if data.total is not None else existing.total
+        status = data.status or existing.status
+        covered = existing.amount_paid >= total
+        if status in UNPAID_STATUSES and covered:
+            return data.model_copy(update={"status": "paid"})
+        if status == "paid" and existing.status == "paid" and total != existing.total and not covered:
+            return data.model_copy(update={"status": "sent"})
+        return data
+
     async def add_event(
         self,
         invoice_id: str,
@@ -504,7 +537,7 @@ class InvoiceRepository(BaseRepository[InvoiceInDB]):
         Example:
             stats = await invoice_repo.get_stats(user_id)
             # Returns: InvoiceStats(
-            #   total_revenue=15000.00,
+            #   total_revenue=10000.00,
             #   paid_amount=10000.00,
             #   pending_amount=3000.00,
             #   total_count=15,
@@ -538,6 +571,9 @@ class InvoiceRepository(BaseRepository[InvoiceInDB]):
                 "$group": {
                     "_id": "$status",
                     "total_amount": {"$sum": {"$toDouble": "$total"}},
+                    "paid_online": {"$sum": {"$min": [
+                        {"$toDouble": "$total"}, {"$divide": [{"$ifNull": ["$amount_paid_kobo", 0]}, 100]}
+                    ]}},
                     "count": {"$sum": 1}
                 }
             }
@@ -548,6 +584,8 @@ class InvoiceRepository(BaseRepository[InvoiceInDB]):
         # Initialize stats
         stats_data = {
             "total_revenue": 0.0,
+            "owed_amount": 0.0,
+            "owed_count": 0,
             "paid_amount": 0.0,
             "pending_amount": 0.0,
             "draft_amount": 0.0,
@@ -568,11 +606,13 @@ class InvoiceRepository(BaseRepository[InvoiceInDB]):
             amount = result["total_amount"]
             count = result["count"]
             
-            stats_data["total_revenue"] += amount
             stats_data["total_count"] += count
+            if status in OWED_STATUSES:
+                stats_data["owed_amount"] += amount - result["paid_online"]
+                stats_data["owed_count"] += count
             
             if status == "paid":
-                stats_data["paid_amount"] = amount
+                stats_data["paid_amount"] = stats_data["total_revenue"] = amount
                 stats_data["paid_count"] = count
             elif status == "sent":
                 stats_data["pending_amount"] = amount

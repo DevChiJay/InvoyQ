@@ -12,17 +12,35 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import type { Invoice, Client } from "@/types/api";
+import type { jsPDF as jsPDFDocument } from "jspdf";
 import { toPng } from "html-to-image";
+
+/** The PDF is a picture of the preview, so lay a clickable link over its pay box (on each page it touches). */
+function addPayLink(pdf: jsPDFDocument, preview: HTMLElement | null, url?: string | null) {
+  const box = preview?.querySelector("[data-pay-link]")?.getBoundingClientRect();
+  if (!preview || !box || !url) return;
+  const page = preview.getBoundingClientRect();
+  const mm = 210 / page.width;
+  const top = (box.top - page.top) * mm;
+  for (let n = Math.floor(top / 297); n <= Math.floor((top + box.height * mm) / 297); n++) {
+    if (n >= pdf.getNumberOfPages()) break;
+    pdf.setPage(n + 1);
+    pdf.link((box.left - page.left) * mm, top - n * 297, box.width * mm, box.height * mm, { url });
+  }
+}
 
 interface InvoicePDFViewerProps {
   invoice: Invoice;
   client?: Client;
   previewRef: React.RefObject<HTMLDivElement | null>;
+  /** Marks a draft as Sent before a file with its pay link leaves; null when that failed. */
+  onShare: () => Promise<Invoice | null>;
 }
 
 export function InvoicePDFViewer({
   invoice,
   previewRef,
+  onShare,
 }: InvoicePDFViewerProps) {
   const [isGenerating, setIsGenerating] = useState(false);
   const [isSavingImage, setIsSavingImage] = useState(false);
@@ -41,6 +59,11 @@ export function InvoicePDFViewer({
     const loadingToast = toast.loading("Capturing invoice image...");
 
     try {
+      const shared = await onShare();
+      if (!shared) {
+        toast.dismiss(loadingToast);
+        return;
+      }
       // Ensure the DOM is fully painted
       await new Promise((resolve) => setTimeout(resolve, 100));
 
@@ -84,6 +107,11 @@ export function InvoicePDFViewer({
     const loadingToast = toast.loading("Generating PDF...");
 
     try {
+      const shared = await onShare();
+      if (!shared) {
+        toast.dismiss(loadingToast);
+        return;
+      }
       // Wait to ensure the node is fully painted
       await new Promise((resolve) => setTimeout(resolve, 100));
 
@@ -150,6 +178,7 @@ export function InvoicePDFViewer({
         heightLeft -= pdfHeight;
         position -= pdfHeight;
       }
+      addPayLink(pdf, previewRef.current, shared.pay_url);
 
       const safeNumber = invoice.number ?? "unknown";
       const filename = `invoice-${safeNumber.replace(/[^a-zA-Z0-9-]/g, "_")}.pdf`;
@@ -180,6 +209,11 @@ export function InvoicePDFViewer({
     const loadingToast = toast.loading("Preparing invoice for printing...");
 
     try {
+      const shared = await onShare();
+      if (!shared) {
+        toast.dismiss(loadingToast);
+        return;
+      }
       // Wait to ensure the node is fully painted
       await new Promise((resolve) => setTimeout(resolve, 100));
 
@@ -246,6 +280,7 @@ export function InvoicePDFViewer({
         heightLeft -= pdfHeight;
         position -= pdfHeight;
       }
+      addPayLink(pdf, previewRef.current, shared.pay_url);
 
       // Create a blob URL and open in new window for printing
       const pdfBlob = pdf.output("blob");

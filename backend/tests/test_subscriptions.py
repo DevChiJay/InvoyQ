@@ -6,6 +6,7 @@ import json
 from datetime import datetime, timedelta
 
 import pytest
+from bson import ObjectId
 
 from app.core.config import settings
 from app.db.indexes import create_all_indexes
@@ -435,7 +436,7 @@ async def test_subscription_create_does_not_revive_lapsed_user(db, make_user, se
     user = await make_user(is_pro=True, subscription_end_date=lapsed_end)
     await service.apply_event(subscription_create(user.email, plan=None))
     u = await reload(db, user)
-    assert u.paystack_subscription_code == "SUB_1"
+    assert u.paystack_subscription_code is None  # no plan code: it could be another service's subscription
     assert u.subscription_end_date == lapsed_end
     assert not is_pro_active(u, NOW)
 
@@ -518,3 +519,19 @@ async def test_payment_failed_does_not_store_next_payment_date(db, make_user, se
     await service.apply_event(subscription_create(user.email, next_payment_date=None))
     await service.apply_event(payment_failed(user.email, next_payment_date="2027-03-01T10:00:00Z"))
     assert (await reload(db, user)).subscription_next_payment_date is None
+
+
+@pytest.mark.parametrize("plan", ["PLN_other_service", None])
+async def test_another_services_subscription_never_touches_our_user(db, make_user, service, plan):
+    """Another service shares the Paystack account, and a customer can use both."""
+    user = await make_user(email="both@example.com")
+    await service.apply_event(charge_success(user.email))
+    await service.apply_event(subscription_create(user.email))
+    before = await db.users.find_one({"_id": ObjectId(user.id)})
+    for name in ("subscription.create", "subscription.disable", "subscription.not_renew", "invoice.payment_failed"):
+        for code in ("SUB_theirs", None):
+            await service.apply_event({"event": name, "data": {
+                "id": 9, "subscription_code": code, "plan": {"plan_code": plan} if plan else None, "status": "active",
+                "customer": {"email": user.email, "customer_code": "CUS_1"},
+            }})
+    assert await db.users.find_one({"_id": ObjectId(user.id)}) == before

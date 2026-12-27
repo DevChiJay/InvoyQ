@@ -6,6 +6,7 @@ import { useAuthStore } from "@/stores/auth-store";
 import { useDashboardStats, useRecentInvoices } from "@/lib/hooks/use-dashboard";
 import { StatsCards } from "@/components/dashboard/stats-cards";
 import { RecentInvoices } from "@/components/dashboard/recent-invoices";
+import { PaymentNotices } from "@/components/dashboard/payment-notices";
 import { PageHeader } from "@/components/shared/page-header";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -16,6 +17,7 @@ const EMPTY_STATS = {
   totalClients: 0,
   totalInvoices: 0,
   totalRevenue: 0,
+  owedAmount: 0,
   overdueInvoices: 0,
   paidInvoices: 0,
   unpaidInvoices: 0,
@@ -42,6 +44,8 @@ export default function DashboardPage() {
           </Button>
         }
       />
+
+      <PaymentNotices />
 
       <Card className="flex-row flex-wrap items-center gap-4 border-ai-line bg-ai-soft px-6 py-5 shadow-none">
         <div className="flex size-12 shrink-0 items-center justify-center rounded-full bg-accent-solid text-on-accent">

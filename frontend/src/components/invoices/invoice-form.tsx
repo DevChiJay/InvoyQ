@@ -4,6 +4,7 @@ import { useState, useMemo, useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import {
   Card,
@@ -178,8 +179,8 @@ export function InvoiceForm({
       ? new Date(invoice.issued_date).toISOString().split("T")[0]
       : extractedData?.invoice_details?.issued_date ||
         new Date().toISOString().split("T")[0],
-    due_date: invoice?.due_date
-      ? new Date(invoice.due_date).toISOString().split("T")[0]
+    due_date: invoice
+      ? (invoice.due_date?.split("T")[0] ?? "")
       : extractedData?.invoice_details?.due_date || getDefaultDueDate(),
     currency:
       invoice?.currency ||
@@ -192,7 +193,7 @@ export function InvoiceForm({
       invoice?.tax != null
         ? parseFloat(invoice.tax) || 0
         : (extractedData?.financial?.tax ?? 0),
-    status: invoice?.status || ("draft" as const),
+    already_paid: false,
     notes: invoice?.notes || extractedData?.notes || "",
   });
 
@@ -388,10 +389,6 @@ export function InvoiceForm({
       newErrors.issued_date = "Issued date is required";
     }
 
-    if (!formData.due_date) {
-      newErrors.due_date = "Due date is required";
-    }
-
     if (items.length === 0 || items.every((item) => !item.description)) {
       newErrors.items = "At least one item is required";
     }
@@ -433,7 +430,7 @@ export function InvoiceForm({
       const submitData: InvoiceCreate = {
         client_id: formData.client_id,
         issued_date: formData.issued_date,
-        due_date: formData.due_date,
+        due_date: formData.due_date || null,
         currency: formData.currency,
         items: customItems.length > 0 ? customItems : undefined,
         product_items: productItems.length > 0 ? productItems : undefined,
@@ -441,7 +438,8 @@ export function InvoiceForm({
         discount: formData.discount.toString(),
         tax: formData.tax.toString(),
         total: total.toFixed(2),
-        status: formData.status,
+        // Editing never sends a status: it changes through the actions on the invoice page
+        ...(isEdit ? {} : { status: formData.already_paid ? "paid" : "draft" }),
         notes: formData.notes || undefined,
       };
 
@@ -449,7 +447,7 @@ export function InvoiceForm({
     }
   };
 
-  const handleChange = (field: string, value: string | number) => {
+  const handleChange = (field: string, value: string | number | boolean) => {
     setFormData((prev) => ({ ...prev, [field]: value }));
     // An edited field is the person's own value now: drop its AI marker.
     setEditedFields((prev) => (prev.has(field) ? prev : new Set(prev).add(field)));
@@ -578,7 +576,7 @@ export function InvoiceForm({
 
             <div className="space-y-2">
               <Label htmlFor="due_date">
-                Due Date <span className="text-destructive">*</span>
+                Due Date <span className="font-normal text-fg-muted">(optional)</span>
                 {aiFilled("due_date", extractedData?.invoice_details?.due_date) && <AiFilled />}
               </Label>
               <Input
@@ -622,49 +620,17 @@ export function InvoiceForm({
               </Select>
             </div>
 
-            <div className="space-y-2">
-              <Label htmlFor="status">
-                Status <span className="text-destructive">*</span>
-              </Label>
-              <Select
-                value={formData.status}
-                onValueChange={(value) => handleChange("status", value)}
-                disabled={isLoading}
-              >
-                <SelectTrigger id="status">
-                  <SelectValue placeholder="Select status" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="draft">
-                    <div className="flex items-center gap-2">
-                      <div className="h-2 w-2 rounded-full bg-muted-foreground" />
-                      <span>Draft</span>
-                    </div>
-                  </SelectItem>
-                  <SelectItem value="sent">
-                    <div className="flex items-center gap-2">
-                      <div className="h-2 w-2 rounded-full bg-primary" />
-                      <span>Sent</span>
-                    </div>
-                  </SelectItem>
-                  <SelectItem value="paid">
-                    <div className="flex items-center gap-2">
-                      <div className="h-2 w-2 rounded-full bg-success" />
-                      <span>Paid</span>
-                    </div>
-                  </SelectItem>
-                  <SelectItem value="overdue">
-                    <div className="flex items-center gap-2">
-                      <div className="h-2 w-2 rounded-full bg-destructive" />
-                      <span>Overdue</span>
-                    </div>
-                  </SelectItem>
-                </SelectContent>
-              </Select>
-              {errors.status && (
-                <p className="text-sm text-destructive">{errors.status}</p>
-              )}
-            </div>
+            {!isEdit && (
+              <div className="flex items-center justify-between gap-4 rounded-md border border-line px-4 py-3 md:self-end">
+                <Label htmlFor="already_paid">Customer has already paid</Label>
+                <Switch
+                  id="already_paid"
+                  checked={formData.already_paid}
+                  onCheckedChange={(checked) => handleChange("already_paid", checked)}
+                  disabled={isLoading}
+                />
+              </div>
+            )}
           </div>
         </CardContent>
       </Card>

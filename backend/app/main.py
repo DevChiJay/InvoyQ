@@ -21,6 +21,8 @@ from app.api.v1.usage import router as usage_router
 from app.api.v1.admin import router as admin_router
 from app.api.v1.growth import router as growth_router
 from app.api.v1.payments import router as payments_router
+from app.api.v1.pay import router as pay_router
+from app.api.v1.payouts import router as payouts_router
 from app.db.mongo import connect_to_mongo, close_mongo_connection, get_database
 from app.db.indexes import create_all_indexes
 from app.core.config import settings
@@ -192,6 +194,8 @@ app.include_router(stats_overview_router, prefix="/v1/stats", tags=["stats"])
 app.include_router(admin_router, prefix="/v1/admin", tags=["admin"]) 
 app.include_router(growth_router, prefix="/v1", tags=["growth"])
 app.include_router(payments_router, prefix="/v1/payments", tags=["payments"])
+app.include_router(payouts_router, prefix="/v1/payouts", tags=["payouts"])
+app.include_router(pay_router, prefix="/v1/pay", tags=["pay"])
 
 # Serve generated files via /static for local/dev usage
 os.makedirs(settings.STORAGE_LOCAL_DIR, exist_ok=True)

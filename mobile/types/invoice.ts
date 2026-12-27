@@ -27,16 +27,35 @@ export interface InvoiceOut {
   items: InvoiceItemOut[];
   client: ClientOut | null;
   user_business_info: UserBusinessInfo | null;
+  /** A link the user typed in themselves; `pay_url` is InvoyQ's own. */
+  payment_link?: string | null;
+  // Online payments (read-only). Optional so a backend without them still works.
+  amount_paid?: string;
+  balance_due?: string;
+  payment_state?: "unpaid" | "part_paid" | "paid";
+  paid_at?: string | null;
+  /** Public pay link and its QR (PNG data URI); single-invoice responses only. */
+  pay_url?: string | null;
+  pay_qr?: string | null;
   created_at: string;
   updated_at: string;
 }
+
+/** What the user did to an invoice's status (POST /invoices/{id}/status). */
+export type InvoiceAction =
+  | "share"
+  | "undo_share"
+  | "mark_paid"
+  | "mark_unpaid"
+  | "cancel"
+  | "reopen";
 
 export interface InvoiceCreate {
   client_id: string;
   number?: string;
   status?: string;
   issued_date?: string;
-  due_date?: string;
+  due_date?: string | null;
   currency?: string;
   discount?: number;
   notes?: string;
@@ -82,6 +101,8 @@ export interface InvoiceStats {
   total_revenue: string;
   paid_amount: string;
   pending_amount: string;
+  /** Still to come on sent and overdue invoices. */
+  owed_amount?: string;
   draft_amount: string;
   overdue_amount: string;
   cancelled_amount: string;

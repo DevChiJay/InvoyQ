@@ -13,7 +13,6 @@ AI-powered invoice and client management system backend built with FastAPI, Moto
 - **PDF Generation**: Generate professional invoice PDFs
 - **Payment Integration**: Paystack subscription management ($20/month or ₦15,000/month)
 - **Pro Features**: Subscription-based premium features
-- **Reminders**: Send invoice payment reminders
 - **Period Filters**: Week/month/year filtering for expenses and analytics
 
 ## 📋 Prerequisites
@@ -173,6 +172,7 @@ SMTP_FROM=noreply@invoiq.com
 | GET | `/v1/invoices/{id}` | Get invoice details | Yes |
 | PUT | `/v1/invoices/{id}` | Update invoice | Yes |
 | DELETE | `/v1/invoices/{id}` | Delete invoice | Yes |
+| POST | `/v1/invoices/{id}/status` | Change status by action: `share`, `undo_share`, `mark_paid`, `mark_unpaid`, `cancel`, `reopen` | Yes |
 
 ### Product Catalog
 
@@ -293,11 +293,63 @@ Simulate a renewal or failed renewal against a running server with
 `sk_test_` key only; prints the HTTP status). `pytest -m paystack_live` runs the live test-mode
 check (needs an `sk_test_` key and `PAYSTACK_PLAN_CODE_NGN`); the default `pytest` excludes it.
 
+### Payment links (clients pay invoices online)
+
+Off until `PAYMENT_LINKS_ENABLED=true`. Money goes to the vendor's bank through a Paystack
+subaccount; only the InvoyQ fee stays on the main account.
+
+| Method | Endpoint | Description | Auth |
+|--------|----------|-------------|------|
+| GET | `/v1/payouts` | Status (`not_set_up`, `pending`, `active`, `needs_fixing`) and fee text | Yes |
+| GET | `/v1/payouts/banks` | Bank list | Yes |
+| POST | `/v1/payouts/resolve` | Account name for a bank and number; `null` when the lookup is down and the user must type it | Yes |
+| PUT | `/v1/payouts` | Submit bank details for approval (409 if the name differs from the one confirmed) | Yes |
+| DELETE | `/v1/payouts` | Disconnect; links stop taking payments | Yes |
+| GET | `/v1/admin/payouts` | Requests with full bank details | Admin |
+| POST | `/v1/admin/payouts/{user_id}/approve`, `/needs-fixing`, `/off` | Attach a subaccount code, send back with a reason, switch off | Admin |
+| GET, POST | `/v1/payouts/notices`, `/v1/payouts/notices/seen` | "Payment received" notices | Yes |
+| GET | `/v1/pay/{token}` | Public invoice summary | No |
+| POST | `/v1/pay/{token}/opened` | Log that the link was opened | No |
+| POST | `/v1/pay/{token}/checkout` | Start Paystack checkout for the balance due | No |
+| GET | `/v1/pay/{token}/status?reference=` | Confirm with Paystack after the return | No |
+
+Payments arrive on the same webhook URL as Pro, so there is nothing to add in Paystack.
+
+Before turning it on:
+
+1. Make sure an admin (`is_admin`) can open `/admin/payouts` and that SMTP works: that's how requests
+   reach you (`PAYOUT_ALERT_EMAIL`, default support@devchi.me).
+2. "Pass transaction fees to customers" must be off: it changes the amount charged, and such a
+   payment is held as `mismatch` instead of marking the invoice paid.
+3. Set `PAYMENT_LINKS_ENABLED=true` (and `PAYMENT_LINK_FEE_PERCENT`, `PAYMENT_LINK_FEE_CAP_KOBO` to
+   change the Free plan fee; Pro pays none).
+
+**Approving one vendor**
+
+1. Open Admin > Payouts on the web (the email to `PAYOUT_ALERT_EMAIL` links there).
+2. In the Paystack dashboard, in the mode the page names, create a **new** subaccount with the bank and
+   account number shown. Never edit an old one for a bank change: that moves the vendor's money before
+   the change is approved. The percentage doesn't matter; every payment sends its own fee.
+3. Copy its `ACCT_...` code, choose **Attach code**, paste it, then **Check and activate**. A different
+   bank, number or mode is refused. If Paystack can't be asked, compare the details yourself and tick the box.
+4. Or choose **Needs fixing** and give a reason the vendor sees in Settings (it isn't emailed).
+
+Paystack answers `POST /subaccount` with 403 "Sorry, We cannot add subaccount at the moment" for this
+account. Once Paystack allows it, `PAYOUT_AUTO_CREATE=true` creates and activates subaccounts without
+an admin; anything that fails still waits in Admin > Payouts.
+
+The webhook ignores references and subscriptions that aren't InvoyQ's, because other Devchi services
+share the Paystack account. Paystack has one webhook URL per mode for the whole account.
+
+With a test key the bank list includes Paystack's "Test Bank" (`001`), because test mode allows only
+three real account lookups a day. `scripts/apply_failed_paystack_event.py` also settles failed
+invoice payments.
+
 ### Reminders
 
 | Method | Endpoint | Description | Auth Required |
 |--------|----------|-------------|---------------|
-| POST | `/v1/send-reminder` | Send invoice reminder | Yes |
+| POST | `/v1/send-reminder` | Not available yet: always 501, nothing is sent | Yes |
 
 ## 🗃️ Database Models
 

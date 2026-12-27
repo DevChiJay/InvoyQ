@@ -31,7 +31,8 @@ export function invoiceShareText(invoice: Invoice, client?: Pick<Client, "name">
     }
   }
   if (invoice.notes) lines.push("", invoice.notes);
-  if (invoice.payment_link) lines.push("", `Pay here: ${invoice.payment_link}`);
+  if (invoice.pay_url) lines.push("", `Pay securely here: ${invoice.pay_url}`);
+  else if (invoice.payment_link) lines.push("", `Pay here: ${invoice.payment_link}`);
   lines.push("", "Thank you!");
   if (business) lines.push(business);
   return lines.join("\n");

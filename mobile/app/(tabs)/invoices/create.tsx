@@ -9,10 +9,12 @@ import {
   Alert,
   KeyboardAvoidingView,
   Platform,
+  Switch,
 } from "react-native";
 import { Text } from "@/components/ui/Text";
 import { router } from "expo-router";
 import { Icon } from "@/components/ui/Icon";
+import { addDays } from "date-fns";
 import { z } from "zod";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import AsyncStorage from "@react-native-async-storage/async-storage";
@@ -35,7 +37,7 @@ import { DatePicker } from "@/components/ui/DatePicker";
 import { NumberInput } from "@/components/ui/NumberInput";
 import { SearchBar } from "@/components/ui/SearchBar";
 import { BusinessReminderModal } from "@/components/ui/BusinessReminderModal";
-import { formatCurrency } from "@/utils/formatters";
+import { formatCurrency, toDateOnly } from "@/utils/formatters";
 import { STORAGE_KEYS } from "@/constants/config";
 import { HIT_SLOP } from "@/constants/colors";
 import { radius, shadows, type } from "@/constants/theme";
@@ -49,7 +51,7 @@ import type { InvoicePrefill } from "@/types/extraction";
 const invoiceSchema = z.object({
   client_id: z.string().min(1, "Client is required"),
   issued_date: z.date({ error: "Issue date is required" }),
-  due_date: z.date({ error: "Due date is required" }),
+  due_date: z.date().nullable(),
   currency: z.string().min(1, "Currency is required"),
 });
 
@@ -75,14 +77,6 @@ const currencyOptions: SelectOption[] = [
   { label: "USD - US Dollar", value: "USD" },
   { label: "EUR - Euro", value: "EUR" },
   { label: "GBP - British Pound", value: "GBP" },
-];
-
-const statusOptions: SelectOption[] = [
-  { label: "Draft", value: "draft" },
-  { label: "Sent", value: "sent" },
-  { label: "Paid", value: "paid" },
-  { label: "Overdue", value: "overdue" },
-  { label: "Cancelled", value: "cancelled" },
 ];
 
 interface ProductItem {
@@ -139,10 +133,10 @@ export default function CreateInvoiceScreen() {
   const [formData, setFormData] = useState({
     client_id: "",
     issued_date: new Date(),
-    due_date: new Date(), // Today
+    due_date: addDays(new Date(), 30) as Date | null, // same default as the web
     currency: "NGN",
     discount: "0",
-    status: "paid",
+    already_paid: false,
     notes: "",
   });
 
@@ -240,7 +234,7 @@ export default function CreateInvoiceScreen() {
     setClientSearchQuery(query);
   };
 
-  const handleChange = (field: string, value: string | Date) => {
+  const handleChange = (field: string, value: string | Date | boolean | null) => {
     setFormData((prev) => ({ ...prev, [field]: value }));
     clearAiMark(field);
     if (errors[field]) {
@@ -706,14 +700,14 @@ export default function CreateInvoiceScreen() {
 
       const payload: any = {
         client_id: validated.client_id,
-        issued_date: validated.issued_date.toISOString().split("T")[0],
-        due_date: validated.due_date.toISOString().split("T")[0],
+        issued_date: toDateOnly(validated.issued_date),
+        due_date: validated.due_date ? toDateOnly(validated.due_date) : null,
         currency: validated.currency,
         discount: parseFloat(formData.discount) || 0,
         subtotal: totals.subtotal.toString(),
         tax: totals.taxRate.toString(), // Send percentage, not dollar amount
         total: totals.total.toString(),
-        status: formData.status,
+        status: formData.already_paid ? "paid" : "draft",
       };
 
       // Add optional fields only if they have values
@@ -934,11 +928,13 @@ export default function CreateInvoiceScreen() {
               />
             </FormField>
 
-            <FormField label="Due Date" error={errors.due_date} required {...markProps("due_date")}>
+            <FormField label="Due Date (optional)" error={errors.due_date} {...markProps("due_date")}>
               <DatePicker
                 tone={toneOf("due_date")}
-                value={formData.due_date}
+                value={formData.due_date ?? undefined}
                 onChange={(date) => handleChange("due_date", date)}
+                onClear={() => handleChange("due_date", null)}
+                placeholder="No due date"
                 mode="date"
                 error={!!errors.due_date}
               />
@@ -955,14 +951,16 @@ export default function CreateInvoiceScreen() {
               />
             </FormField>
 
-            <FormField label="Status" required>
-              <Select
-                value={formData.status}
-                onChange={(value) => handleChange("status", value)}
-                options={statusOptions}
-                placeholder="Select status"
+            <View style={styles.switchRow}>
+              <Text style={[styles.switchLabel, { color: colors.fg }]}>Customer has already paid</Text>
+              <Switch
+                value={formData.already_paid}
+                onValueChange={(on) => handleChange("already_paid", on)}
+                trackColor={{ true: colors.accent, false: colors.lineStrong }}
+                accessibilityLabel="Customer has already paid"
+                style={styles.switch}
               />
-            </FormField>
+            </View>
 
             <FormField label="Notes" {...markProps("notes")}>
               <TextArea
@@ -1878,6 +1876,22 @@ export default function CreateInvoiceScreen() {
 }
 
 const styles = StyleSheet.create({
+  switchRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 12,
+    minHeight: 48,
+    marginBottom: 16,
+  },
+  // iOS switches default to the top of the row
+  switch: {
+    alignSelf: "center",
+  },
+  switchLabel: {
+    ...type.label,
+    flexShrink: 1,
+  },
   container: {
     flex: 1,
   },

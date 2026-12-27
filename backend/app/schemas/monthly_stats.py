@@ -34,7 +34,7 @@ class MonthlyStats(BaseModel):
     # Invoice metrics
     total_invoices: int = Field(default=0, description="Total number of invoices in month")
     paid_invoices: int = Field(default=0, description="Number of paid invoices")
-    unpaid_invoices: int = Field(default=0, description="Number of draft/sent/overdue invoices")
+    unpaid_invoices: int = Field(default=0, description="Number of sent/overdue invoices")
     status_counts: Dict[str, int] = Field(
         default_factory=dict,
         description="Invoices in the month by status (draft, sent, paid, overdue, cancelled); only statuses that occur are listed",

@@ -9,7 +9,8 @@ Dry run by default: prints only the event name, the key and the user id it would
     python -m scripts.apply_failed_paystack_event charge.success:123456 --apply    # apply
 
 With ``--apply`` it runs ``SubscriptionService(db).apply_event`` against MONGODB_URI /
-MONGODB_DB_NAME (backend/.env) and sets ``resolved_at`` on the failed row. Applying is
+MONGODB_DB_NAME (backend/.env) (an invoice payment, reference ``INVPAY-``, is verified with Paystack
+and settled instead) and sets ``resolved_at`` on the failed row. Applying is
 idempotent: the event goes through the usual ``paystack_events`` dedupe.
 """
 import argparse
@@ -22,10 +23,12 @@ from typing import Any, Dict, Optional
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from app.core.config import settings  # noqa: E402
+from app.services.invoice_payments import SUCCESS, InvoicePaymentService, is_invoice_reference  # noqa: E402
+from app.services.paystack import PaystackClient  # noqa: E402
 from app.services.subscriptions import CHARGE_SUCCESS, SubscriptionService  # noqa: E402
 
 
-async def run(db, key: str, apply: bool = False) -> Optional[Dict[str, Any]]:
+async def run(db, key: str, apply: bool = False, paystack: Optional[PaystackClient] = None) -> Optional[Dict[str, Any]]:
     """``{event, key, user_id, applied}`` for the newest unresolved failed row, or None."""
     row = await db.paystack_events_failed.find_one(
         {"key": key, "resolved_at": None}, sort=[("created_at", -1)]
@@ -33,6 +36,9 @@ async def run(db, key: str, apply: bool = False) -> Optional[Dict[str, Any]]:
     if not row or not row.get("event"):
         return None
     event = {"event": row["event"], "data": row.get("data") or {}}
+    reference = event["data"].get("reference")
+    if event["event"] == CHARGE_SUCCESS and is_invoice_reference(reference):
+        return await _run_invoice_payment(db, row, key, reference, apply, paystack)
     service = SubscriptionService(db)
     user = await service._find_user(event["data"], use_metadata=row["event"] == CHARGE_SUCCESS)
     info = {"event": row["event"], "key": key, "user_id": user.id if user else None, "applied": False}
@@ -41,6 +47,20 @@ async def run(db, key: str, apply: bool = False) -> Optional[Dict[str, Any]]:
         await db.paystack_events_failed.update_one(
             {"_id": row["_id"]}, {"$set": {"resolved_at": datetime.utcnow()}}
         )
+        info["applied"] = True
+    return info
+
+
+async def _run_invoice_payment(db, row, key, reference, apply, paystack) -> Dict[str, Any]:
+    payment = await db.invoice_payments.find_one({"reference": reference}) or {}
+    info = {"event": row["event"], "key": key, "user_id": payment.get("user_id"), "applied": False}
+    if apply:
+        service = InvoicePaymentService(db, paystack or PaystackClient(settings.PAYSTACK_SECRET_KEY))
+        result = await service.settle(reference)
+        await service.notify(reference)  # does nothing unless the payment was applied or didn't match
+        if result != SUCCESS:
+            raise RuntimeError("Paystack does not confirm this payment")
+        await db.paystack_events_failed.update_one({"_id": row["_id"]}, {"$set": {"resolved_at": datetime.utcnow()}})
         info["applied"] = True
     return info
 

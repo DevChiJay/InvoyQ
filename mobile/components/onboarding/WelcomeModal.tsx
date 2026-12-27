@@ -97,7 +97,7 @@ export function WelcomeModal({
             {firstName ? `Welcome to InvoyQ, ${firstName}!` : "Welcome to InvoyQ!"}
           </Text>
           <Text style={[styles.subtitle, { color: colors.textSecondary }]}>
-            You're all set. Let's get your first invoice out the door.
+            You&apos;re all set. Let&apos;s get your first invoice out the door.
           </Text>
 
           <View style={styles.steps}>

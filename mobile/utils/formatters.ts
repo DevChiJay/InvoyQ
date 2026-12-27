@@ -47,8 +47,13 @@ export function formatRelativeDate(dateString: string): string {
   }
 }
 
+/** The day shown on screen, for the API. `toISOString` would give the day before just after midnight. */
+export function toDateOnly(date: Date): string {
+  return format(date, 'yyyy-MM-dd');
+}
+
 export function getTodayDate(): string {
-  return format(new Date(), 'yyyy-MM-dd');
+  return toDateOnly(new Date());
 }
 
 export function getStatusColor(status: string): string {
@@ -89,4 +94,10 @@ export function getInitials(name: string): string {
   if (parts.length === 1) return parts[0].charAt(0).toUpperCase();
   
   return (parts[0].charAt(0) + parts[parts.length - 1].charAt(0)).toUpperCase();
+}
+
+/** Status chip text for an invoice: part-paid stands in for draft/sent, but never hides overdue. */
+export function invoiceStatusLabel(invoice: { status: string; payment_state?: string }): string {
+  const partPaid = invoice.payment_state === 'part_paid' && invoice.status !== 'overdue';
+  return partPaid ? 'PART-PAID' : invoice.status.toUpperCase();
 }

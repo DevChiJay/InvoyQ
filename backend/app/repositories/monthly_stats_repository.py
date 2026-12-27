@@ -9,6 +9,7 @@ from decimal import Decimal
 from typing import Dict, List, Optional
 
 from app.schemas.monthly_stats import DailyPoint, MonthlyStats, MonthTrendPoint, StatsTrend, TopProduct
+from app.schemas.invoice_mongo import OWED_STATUSES
 from app.utils.logger import get_logger
 
 logger = get_logger(__name__)
@@ -93,8 +94,7 @@ class MonthlyStatsRepository:
             if status == "paid":
                 total_revenue += amount
                 paid_invoices += count
-            else:
-                # draft, sent, overdue count as unpaid
+            elif status in OWED_STATUSES:  # drafts and cancelled invoices are nobody's debt
                 unpaid_invoices += count
         
         return {

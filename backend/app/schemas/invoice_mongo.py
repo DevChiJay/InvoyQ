@@ -3,8 +3,8 @@ Enhanced invoice schemas for MongoDB with events tracking and product integratio
 Extends existing invoice functionality with product references and audit trail.
 """
 from datetime import date, datetime
-from typing import List, Optional
-from pydantic import BaseModel, Field
+from typing import List, Literal, Optional
+from pydantic import BaseModel, Field, computed_field
 from decimal import Decimal
 
 
@@ -91,6 +91,9 @@ class ProductItemReference(BaseModel):
     quantity: Decimal = Field(..., gt=0, description="Quantity of product")
 
 
+InvoiceStatus = Literal["draft", "sent", "paid", "overdue", "cancelled"]
+
+
 class InvoiceBase(BaseModel):
     """Base invoice schema"""
     client_id: str = Field(..., description="Client ID (MongoDB ObjectId as string)")
@@ -113,6 +116,7 @@ class InvoiceCreate(InvoiceBase):
     Schema for creating a new invoice.
     Supports both manual items and product-based items.
     """
+    status: InvoiceStatus = "draft"
     items: Optional[List[InvoiceItemCreate]] = Field(None, description="Manual invoice items")
     product_items: Optional[List[ProductItemReference]] = Field(None, description="Products to add from catalog")
 
@@ -121,7 +125,7 @@ class InvoiceUpdate(BaseModel):
     """Schema for updating an existing invoice (all fields optional)"""
     client_id: Optional[str] = None
     number: Optional[str] = Field(None, max_length=100)
-    status: Optional[str] = None
+    status: Optional[InvoiceStatus] = None
     issued_date: Optional[date] = None
     due_date: Optional[date] = None
     currency: Optional[str] = Field(None, min_length=3, max_length=3)
@@ -135,6 +139,13 @@ class InvoiceUpdate(BaseModel):
     items: Optional[List[InvoiceItemCreate]] = Field(None, description="Replace all items if provided")
 
 
+# Statuses with money still to come in. "Part-paid" is not a status (installed apps and the stats only
+# know the five): it is ``payment_state``, next to ``amount_paid`` and ``balance_due``.
+UNPAID_STATUSES = ("draft", "sent", "overdue")
+# Statuses that count as money owed, and the only ones a pay link works on
+OWED_STATUSES = ("sent", "overdue")
+
+
 class InvoiceOut(InvoiceBase):
     """Schema for invoice output (API responses)"""
     id: str = Field(..., description="Invoice ID (MongoDB ObjectId as string)")
@@ -143,6 +154,13 @@ class InvoiceOut(InvoiceBase):
     events: List[InvoiceEvent] = Field(default_factory=list, description="Invoice event history")
     user_business_info: Optional[UserBusinessInfo] = Field(None, description="Business details for invoice display")
     client: Optional[dict] = Field(None, description="Client details (populated from client_id)")
+    # Online payments (read-only; see services/invoice_payments.py)
+    amount_paid: Decimal = Field(default=Decimal("0"), description="Paid online so far")
+    balance_due: Decimal = Decimal("0")
+    payment_state: str = Field(default="unpaid", description="unpaid, part_paid or paid")
+    paid_at: Optional[datetime] = None
+    pay_url: Optional[str] = Field(None, description="Public pay link; single-invoice responses only")
+    pay_qr: Optional[str] = Field(None, description="QR of pay_url as a PNG data URI; single-invoice responses only")
     created_at: datetime
     updated_at: datetime
 
@@ -177,8 +195,32 @@ class InvoiceInDB(BaseModel):
     payment_link: Optional[str] = None
     items: List[InvoiceItemWithProduct] = Field(default_factory=list)
     events: List[InvoiceEvent] = Field(default_factory=list)
+    # Written only by services/invoice_payments.py (never from create/update payloads)
+    pay_token: Optional[str] = None
+    amount_paid_kobo: int = 0
+    paid_at: Optional[datetime] = None
+    sent_at: Optional[datetime] = None  # see services/invoice_status.py
     created_at: datetime
     updated_at: datetime
+
+    @computed_field
+    @property
+    def amount_paid(self) -> Decimal:
+        return Decimal(self.amount_paid_kobo) / 100
+
+    @computed_field
+    @property
+    def balance_due(self) -> Decimal:
+        if self.status not in UNPAID_STATUSES:
+            return Decimal("0")
+        return max(self.total - self.amount_paid, Decimal("0"))
+
+    @computed_field
+    @property
+    def payment_state(self) -> str:
+        if self.status == "paid":
+            return "paid"
+        return "part_paid" if self.amount_paid_kobo else "unpaid"
 
     class Config:
         populate_by_name = True
@@ -225,7 +267,8 @@ EVENT_DELETED = "deleted"
 
 class InvoiceStats(BaseModel):
     """Invoice statistics by status and currency"""
-    total_revenue: Decimal = Field(default=Decimal("0.00"), description="Total of all invoices")
+    total_revenue: Decimal = Field(default=Decimal("0.00"), description="Total of paid invoices (same as paid_amount)")
+    owed_amount: Decimal = Field(default=Decimal("0.00"), description="Still to be paid on sent and overdue invoices")
     paid_amount: Decimal = Field(default=Decimal("0.00"), description="Total of paid invoices")
     pending_amount: Decimal = Field(default=Decimal("0.00"), description="Total of sent invoices awaiting payment")
     draft_amount: Decimal = Field(default=Decimal("0.00"), description="Total of draft invoices")
@@ -235,6 +278,7 @@ class InvoiceStats(BaseModel):
     total_count: int = Field(default=0, description="Total number of invoices")
     paid_count: int = Field(default=0, description="Number of paid invoices")
     pending_count: int = Field(default=0, description="Number of sent invoices awaiting payment")
+    owed_count: int = Field(default=0, description="Number of sent and overdue invoices")
     draft_count: int = Field(default=0, description="Number of draft invoices")
     overdue_count: int = Field(default=0, description="Number of overdue invoices")
     cancelled_count: int = Field(default=0, description="Number of cancelled invoices")

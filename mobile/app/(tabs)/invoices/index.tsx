@@ -24,7 +24,7 @@ import { useDebounce } from "@/hooks/useDebounce";
 import { useFilterState } from "@/hooks/useFilterState";
 import { radius, space, type } from "@/constants/theme";
 import { Icon } from "@/components/ui/Icon";
-import { formatCurrency, formatDate } from "@/utils/formatters";
+import { formatCurrency, formatDate, invoiceStatusLabel } from "@/utils/formatters";
 import { useState, useCallback, useEffect } from "react";
 
 /** Loading placeholder in the invoice card's shape (v1.4), so nothing jumps when data arrives. */
@@ -82,6 +82,7 @@ const statusFilters = [
   { label: "Sent", value: "sent" },
   { label: "Paid", value: "paid" },
   { label: "Overdue", value: "overdue" },
+  { label: "Cancelled", value: "cancelled" },
 ];
 
 export default function InvoicesScreen() {
@@ -155,8 +156,8 @@ export default function InvoicesScreen() {
 
   const handleInvoicePress = (id: string) => {
     router.push({
-      pathname: `/invoices/${id}`,
-      params: { from: "list" },
+      pathname: "/invoices/[id]",
+      params: { id, from: "list" },
     });
   };
 
@@ -274,7 +275,7 @@ export default function InvoicesScreen() {
           <TouchableOpacity
             onPress={() => handleInvoicePress(item.id)}
             accessibilityRole="button"
-            accessibilityLabel={`Invoice ${item.number || item.id.slice(-6)}, ${item.status}`}
+            accessibilityLabel={`Invoice ${item.number || item.id.slice(-6)}, ${invoiceStatusLabel(item).toLowerCase()}`}
           >
             <Card variant="elevated" style={styles.invoiceCard}>
               <View style={styles.invoiceHeader}>
@@ -299,7 +300,7 @@ export default function InvoicesScreen() {
                   )}
                 </View>
                 <Badge
-                  label={item.status.toUpperCase()}
+                  label={invoiceStatusLabel(item)}
                   variant={getStatusVariant(item.status)}
                 />
               </View>

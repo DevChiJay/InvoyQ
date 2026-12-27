@@ -1,5 +1,7 @@
 """Minimal test fixtures: a real MongoDB (not mocked), a fresh database per test."""
 
+import os
+
 import pytest
 from bson import ObjectId
 from httpx import ASGITransport, AsyncClient
@@ -11,7 +13,8 @@ from app.main import app
 from app.repositories.user_repository import UserInDB, UserRepository
 
 TEST_MONGODB_URI = "mongodb://localhost:27017"
-TEST_DB_NAME = "invoyq_growth_test"
+# Override to run parts of the suite side by side (each run drops its own database)
+TEST_DB_NAME = os.getenv("TEST_DB_NAME", "invoyq_growth_test")
 
 # Arguments UserRepository.create_user accepts; any other field is written straight onto the document.
 _CREATE_USER_ARGS = {

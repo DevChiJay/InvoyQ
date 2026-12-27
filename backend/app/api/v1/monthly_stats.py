@@ -10,6 +10,7 @@ from app.db.mongo import get_database
 from app.dependencies.auth import get_current_user
 from app.repositories.user_repository import UserInDB
 from app.repositories.monthly_stats_repository import MonthlyStatsRepository
+from app.services.invoice_status import InvoiceStatusService
 from app.schemas.monthly_stats import MonthlyStatsResponse, StatsTrendResponse
 
 router = APIRouter()
@@ -45,6 +46,7 @@ async def get_monthly_stats(
     GET /api/v1/stats/monthly?month=3&year=2026&currency=NGN
     ```
     """
+    await InvoiceStatusService(db).refresh_overdue(str(current_user.id))
     repo = MonthlyStatsRepository(db)
     
     stats = await repo.get_monthly_stats(

@@ -8,7 +8,8 @@ Mounted at ``/v1/payments``:
 - ``GET /subscription`` -> plan summary for the billing page.
 - ``POST /subscription/cancel`` -> stop renewals; Pro lasts until the paid period ends.
 - ``GET /subscription/update-card`` (web only) -> Paystack-hosted manage link.
-- ``POST /webhook/paystack`` -> signed Paystack events, processed in the background.
+- ``POST /webhook/paystack`` -> signed Paystack events, processed in the background; invoice
+  payments (reference ``INVPAY-``) are applied before answering, see ``services/invoice_payments.py``.
 
 When ``PAYMENTS_ENABLED`` is false the user-facing endpoints answer 503; the webhook still
 checks the signature. Logs carry ids and event names only, never emails, bodies or headers.
@@ -27,10 +28,13 @@ from app.core.config import settings
 from app.db.mongo import get_database
 from app.dependencies.auth import get_current_user
 from app.repositories.user_repository import UserInDB, UserRepository
+from app.services.invoice_payments import (
+    MISMATCH, SUCCESS, InvoicePaymentService, is_invoice_reference,
+)
 from app.services.paystack import PaystackClient, PaystackError, verify_signature
 from app.services.plans import is_pro_active
 from app.services.subscriptions import (
-    ACTIVE, ATTENTION, CANCELLED, NON_RENEWING, RENEWAL_BUFFER, SubscriptionService, event_key,
+    ACTIVE, ATTENTION, CANCELLED, CHARGE_SUCCESS, NON_RENEWING, RENEWAL_BUFFER, SubscriptionService, event_key,
 )
 from app.utils.platform import PLATFORM_HEADER, client_platform_for_limits, is_app_platform
 
@@ -55,6 +59,13 @@ def require_payments() -> None:
 def get_paystack_client() -> PaystackClient:
     """Overridden in tests. Only reached after ``require_payments``, so the key is set."""
     return PaystackClient(settings.PAYSTACK_SECRET_KEY, settings.PAYSTACK_BASE_URL)
+
+
+def get_webhook_paystack_client(request: Request) -> Optional[PaystackClient]:
+    """The webhook must answer 401 (not fail) when no key is set, so build the client only if there is one."""
+    if not settings.PAYSTACK_SECRET_KEY:
+        return None
+    return request.app.dependency_overrides.get(get_paystack_client, get_paystack_client)()
 
 
 def require_web_client(request: Request) -> None:
@@ -286,11 +297,46 @@ async def process_paystack_event(db: AsyncIOMotorDatabase, event: Dict[str, Any]
             logger.error("Paystack event %s could not be kept for replay (%s)", key, type(store_exc).__name__)
 
 
+async def process_invoice_charge(
+    db: AsyncIOMotorDatabase, event: Dict[str, Any], paystack: PaystackClient, background_tasks: BackgroundTasks
+) -> None:
+    """Apply an invoice payment before answering. Raises 503 when it can't be confirmed yet, so
+    Paystack sends the event again; the event is also kept for the recovery scripts."""
+    data = event["data"]
+    key, reference = event_key(CHARGE_SUCCESS, data), data["reference"]
+    service = InvoicePaymentService(db, paystack)
+    try:
+        result = await service.settle(reference)
+        if result not in (None, SUCCESS, MISMATCH):
+            raise PaystackError(f"verify answered {result}")
+    except Exception as exc:
+        logger.error("Paystack event %s processing failed (%s)", key, type(exc).__name__)
+        await db.paystack_events_failed.update_one(
+            {"key": key, "resolved_at": None},
+            {
+                "$set": {"error_type": type(exc).__name__},
+                "$setOnInsert": {"event": CHARGE_SUCCESS, "data": data, "created_at": datetime.utcnow()},
+            },
+            upsert=True,
+        )
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="Try again later")
+    now = datetime.utcnow()
+    await db.paystack_events.update_one(
+        {"key": key},
+        {"$set": {"processed_at": now}, "$setOnInsert": {"event": CHARGE_SUCCESS, "received_at": now}},
+        upsert=True,
+    )
+    await db.paystack_events_failed.update_many({"key": key, "resolved_at": None}, {"$set": {"resolved_at": now}})
+    if result in (SUCCESS, MISMATCH):
+        background_tasks.add_task(service.notify, reference)
+
+
 @router.post("/webhook/paystack")
 async def paystack_webhook(
     request: Request,
     background_tasks: BackgroundTasks,
     db: AsyncIOMotorDatabase = Depends(get_database),
+    paystack: Optional[PaystackClient] = Depends(get_webhook_paystack_client),
 ):
     """No auth and no rate limit: Paystack signs every delivery and retries on non-2xx."""
     raw = await request.body()
@@ -316,5 +362,8 @@ async def paystack_webhook(
             return {"status": "ok"}
 
     logger.info("Paystack webhook %s received", _event_ids(event))
+    if name == CHARGE_SUCCESS and isinstance(data, dict) and is_invoice_reference(data.get("reference")):
+        await process_invoice_charge(db, event, paystack, background_tasks)
+        return {"status": "ok"}
     background_tasks.add_task(process_paystack_event, db, event)
     return {"status": "ok"}

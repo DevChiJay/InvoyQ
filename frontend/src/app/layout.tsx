@@ -3,18 +3,8 @@ import { Plus_Jakarta_Sans } from "next/font/google";
 import { Toaster } from "@/components/ui/sonner";
 import { QueryProvider } from "@/components/providers/query-provider";
 import { ThemeProvider } from "@/components/providers/theme-provider";
-import Script from "next/script";
+import { SiteScripts } from "@/components/providers/site-scripts";
 import "./globals.css";
-import dynamic from "next/dynamic";
-
-// Only import analytics in production
-const GoogleAnalytics = dynamic(() =>
-  process.env.NODE_ENV === "production"
-    ? import("@/components/landing/google-analytics").then(
-        (mod) => mod.GoogleAnalytics,
-      )
-    : Promise.resolve(() => null),
-);
 
 // v1.4 type: Plus Jakarta Sans for text, headings and amounts. latin-ext carries the naira sign (U+20A6).
 const jakarta = Plus_Jakarta_Sans({
@@ -112,26 +102,11 @@ export default function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  const umamiUrl = process.env.NEXT_PUBLIC_UMAMI_SCRIPT_URL;
-  const umamiId = process.env.NEXT_PUBLIC_UMAMI_WEBSITE_ID;
-
   return (
     <html lang="en" suppressHydrationWarning>
-      <head>
-        {/* Only load script if environment variables exist */}
-        {umamiUrl && umamiId && (
-          <Script
-            async
-            src={umamiUrl}
-            data-website-id={umamiId}
-            strategy="afterInteractive"
-          />
-        )}
-      </head>
       <body
         className={`${jakarta.variable} font-sans antialiased`}
       >
-        {process.env.NODE_ENV === "production" && <GoogleAnalytics />}
         <ThemeProvider>
           <QueryProvider>
             {children}
@@ -139,24 +114,7 @@ export default function RootLayout({
           </QueryProvider>
         </ThemeProvider>
 
-        {/* Smartsupp Live Chat */}
-        <Script
-          id="smartsupp-chat"
-          // The chat widget isn't needed to read or use the page: load it once the browser is idle.
-          strategy="lazyOnload"
-          dangerouslySetInnerHTML={{
-            __html: `
-              var _smartsupp = _smartsupp || {};
-              _smartsupp.key = '0b3647964b5b16625001024b1b4fc770795c3908';
-              window.smartsupp||(function(d) {
-                var s,c,o=smartsupp=function(){ o._.push(arguments)};o._=[];
-                s=d.getElementsByTagName('script')[0];c=d.createElement('script');
-                c.type='text/javascript';c.charset='utf-8';c.async=true;
-                c.src='https://www.smartsuppchat.com/loader.js?';s.parentNode.insertBefore(c,s);
-              })(document);
-            `,
-          }}
-        />
+        <SiteScripts />
       </body>
     </html>
   );

@@ -15,6 +15,7 @@ from app.core.rate_limiter import stats_rate_limiter
 from app.db.mongo import get_database
 from app.dependencies.auth import require_stats_token
 from app.schemas.user import REFERRAL_SOURCES
+from app.services.invoice_payments import LINK_OPENED, PAYMENT_SUCCEEDED, PAYOUTS_CONNECTED
 from app.utils.platform import CLIENT_PLATFORMS, LEGACY_MOBILE
 
 router = APIRouter()
@@ -79,6 +80,13 @@ class GrowthStats(BaseModel):
     first_invoice_within_7d: int
 
 
+class PaymentLinkStats(BaseModel):
+    """Product events in range (services/invoice_payments.py)."""
+    payouts_connected: int
+    links_opened: int
+    payments_succeeded: int
+
+
 class StatsOverviewOut(BaseModel):
     range: StatsRange
     totals: StatsTotals
@@ -88,6 +96,7 @@ class StatsOverviewOut(BaseModel):
     extractions: ExtractionStats
     pro: ProStats
     growth: GrowthStats
+    payment_links: PaymentLinkStats
 
 
 def _bounds(from_: Optional[date], to: Optional[date], now: datetime) -> tuple[date, date, datetime, datetime]:
@@ -220,4 +229,9 @@ async def get_stats(
             new_in_range=await db.users.count_documents({"subscription_start_date": window}),
         ),
         growth=await _growth(db, window, activation),
+        payment_links=PaymentLinkStats(
+            payouts_connected=await db.product_events.count_documents({"name": PAYOUTS_CONNECTED, "created_at": window}),
+            links_opened=await db.product_events.count_documents({"name": LINK_OPENED, "created_at": window}),
+            payments_succeeded=await db.product_events.count_documents({"name": PAYMENT_SUCCEEDED, "created_at": window}),
+        ),
     )

@@ -135,7 +135,7 @@ export default function LoginScreen() {
             accessibilityLabel="Don't have an account? Sign up"
           >
             <Text style={[styles.linkText, { color: colors.textSecondary }]}>
-              Don't have an account?{" "}
+              Don&apos;t have an account?{" "}
               <Text style={{ fontWeight: "600", color: colors.primaryText }}>
                 Sign Up
               </Text>

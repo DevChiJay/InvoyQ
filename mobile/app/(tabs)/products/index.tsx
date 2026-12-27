@@ -264,8 +264,8 @@ export default function ProductsScreen() {
             accessibilityLabel={`Product ${item.name}`}
             onPress={() =>
               router.push({
-                pathname: `/products/${item.id}`,
-                params: { from: "list" },
+                pathname: "/products/[id]",
+                params: { id: item.id, from: "list" },
               })
             }
           >

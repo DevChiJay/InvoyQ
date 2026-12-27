@@ -13,6 +13,7 @@ from pydantic import BaseModel, EmailStr, Field, field_validator
 
 from app.dependencies.auth import get_current_admin_user
 from app.db.mongo import get_database
+from app.services.invoice_status import InvoiceStatusService
 from app.repositories.user_repository import UserRepository, UserInDB
 from app.repositories.invoice_repository import InvoiceRepository
 from app.repositories.client_repository import ClientRepository
@@ -425,6 +426,7 @@ async def get_user_invoices(
         )
     
     # Get invoices
+    await InvoiceStatusService(db).refresh_overdue(user_id)
     invoices = await invoice_repo.list_by_user(
         user_id=user_id,
         status=status,

@@ -181,7 +181,7 @@ export function ExtractWithAISheet({
             keyboardShouldPersistTaps="handled"
           >
             <Text style={[styles.hint, { color: colors.textSecondary }]}>
-              Paste a chat or message, or pick a screenshot. We'll fill in the
+              Paste a chat or message, or pick a screenshot. We&apos;ll fill in the
               client, items, due date and notes for you to review.
             </Text>
 
@@ -280,7 +280,7 @@ export function ExtractWithAISheet({
 
             {!isOnline && (
               <Text style={[styles.usage, { color: colors.warningText }]}>
-                You're offline. Reconnect to extract.
+                You&apos;re offline. Reconnect to extract.
               </Text>
             )}
 
