@@ -82,6 +82,7 @@ const statusFilters = [
   { label: "Sent", value: "sent" },
   { label: "Paid", value: "paid" },
   { label: "Overdue", value: "overdue" },
+  { label: "Cancelled", value: "cancelled" },
 ];
 
 export default function InvoicesScreen() {

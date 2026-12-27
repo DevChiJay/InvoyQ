@@ -1,5 +1,6 @@
 import { apiClient } from "./client";
 import {
+  InvoiceAction,
   InvoiceOut,
   InvoiceCreate,
   InvoiceUpdate,
@@ -34,6 +35,11 @@ export const invoicesApi = {
 
   delete: async (id: string): Promise<void> => {
     await apiClient.delete(`/invoices/${id}`);
+  },
+
+  changeStatus: async (id: string, action: InvoiceAction): Promise<InvoiceOut> => {
+    const response = await apiClient.post(`/invoices/${id}/status`, { action });
+    return response.data;
   },
 
   downloadPDF: async (id: string): Promise<Blob> => {

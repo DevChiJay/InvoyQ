@@ -47,8 +47,13 @@ export function formatRelativeDate(dateString: string): string {
   }
 }
 
+/** The day shown on screen, for the API. `toISOString` would give the day before just after midnight. */
+export function toDateOnly(date: Date): string {
+  return format(date, 'yyyy-MM-dd');
+}
+
 export function getTodayDate(): string {
-  return format(new Date(), 'yyyy-MM-dd');
+  return toDateOnly(new Date());
 }
 
 export function getStatusColor(status: string): string {

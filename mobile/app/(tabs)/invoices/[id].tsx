@@ -17,7 +17,7 @@ import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '@/hooks/useTheme';
-import { useInvoice, useDeleteInvoice, useUpdateInvoice, useSendInvoiceEmail } from '@/hooks/useInvoices';
+import { useInvoice, useDeleteInvoice, useInvoiceStatus, useSendInvoiceEmail } from '@/hooks/useInvoices';
 import { Button, Card, ErrorState } from '@/components/ui';
 import { PayLinkCard } from '@/components/invoices/PayLinkCard';
 import { useAppActive } from '@/hooks/useAppActive';
@@ -25,6 +25,7 @@ import { whatsAppShareUrl } from '@/utils/share';
 import { confirmDelete, showError, confirmAction } from '@/utils/alerts';
 import { formatCurrency, formatDate, invoiceStatusLabel } from '@/utils/formatters';
 import { generateInvoiceHTML } from '@/utils/invoicePrint';
+import type { InvoiceAction } from '@/types/invoice';
 import { MIN_TOUCH_TARGET } from '@/constants/colors';
 
 const getStatusColor = (status: string, colors: any) => {
@@ -61,15 +62,26 @@ const getStatusBgColor = (status: string, colors: any) => {
   }
 };
 
+const STATUS_ACTIONS: Record<InvoiceAction, { done: string; undo: InvoiceAction }> = {
+  share: { done: 'Marked as Sent', undo: 'undo_share' },
+  undo_share: { done: 'Moved back to Draft. Its pay link is off.', undo: 'share' },
+  mark_paid: { done: 'Marked as Paid', undo: 'mark_unpaid' },
+  mark_unpaid: { done: 'No longer marked as Paid', undo: 'mark_paid' },
+  cancel: { done: 'Invoice cancelled', undo: 'reopen' },
+  reopen: { done: 'Invoice reopened', undo: 'cancel' },
+};
+
 export default function InvoiceDetailScreen() {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
   const { id, from } = useLocalSearchParams<{ id: string; from?: string }>();
   const { data: invoice, isLoading, refetch } = useInvoice(id);
   const deleteInvoice = useDeleteInvoice();
-  const updateInvoice = useUpdateInvoice();
+  const status = useInvoiceStatus(id);
   const sendInvoiceEmail = useSendInvoiceEmail();
   const [isPrinting, setIsPrinting] = useState(false);
+  // The last status change, shown above the footer with Undo
+  const [notice, setNotice] = useState<{ text: string; undo?: InvoiceAction } | null>(null);
   // The client may have paid while the app was in the background
   useAppActive(() => void refetch());
 
@@ -106,18 +118,32 @@ export default function InvoiceDetailScreen() {
     }
   };
 
+  const changeStatus = async (action: InvoiceAction, offerUndo = true) => {
+    try {
+      const changed = await status.mutateAsync(action);
+      const { done, undo } = STATUS_ACTIONS[action];
+      setNotice({ text: done, undo: offerUndo ? undo : undefined });
+      return changed;
+    } catch (error: any) {
+      setNotice(null);
+      showError(error.response?.data?.detail || "That didn't work. Please try again.");
+      return null;
+    }
+  };
+
+  /** Before the invoice leaves the app: a draft becomes Sent, which turns its pay link on. */
+  const shareInvoice = async () => {
+    if (!invoice) return null;
+    return invoice.status === 'draft' ? changeStatus('share') : invoice;
+  };
+
   const handleMarkAsPaid = () => {
-    confirmAction('Mark as Paid', 'Mark this invoice as paid?', 'Confirm', async () => {
-      try {
-        await updateInvoice.mutateAsync({ id, data: { status: 'paid' } });
-      } catch (error: any) {
-        showError(error.response?.data?.detail || 'Failed to update invoice');
-      }
-    });
+    confirmAction('Mark as Paid', 'Mark this invoice as paid?', 'Confirm', () => void changeStatus('mark_paid'));
   };
 
   const handleSend = () => {
     const email = invoice?.client?.email;
+    const wasDraft = invoice?.status === 'draft';
     if (!email) {
       Alert.alert(
         'No Email Address',
@@ -134,6 +160,9 @@ export default function InvoiceDetailScreen() {
       async () => {
         try {
           await sendInvoiceEmail.mutateAsync({ id });
+          if (wasDraft) {
+            setNotice({ text: 'Marked as Sent. Undo turns off the pay link in the email.', undo: 'undo_share' });
+          }
           Alert.alert(
             'Success',
             `Invoice sent successfully to ${email}`,
@@ -147,9 +176,10 @@ export default function InvoiceDetailScreen() {
   };
 
 
-  const handleWhatsApp = () => {
-    if (!invoice) return;
-    Linking.openURL(whatsAppShareUrl(invoice)).catch(() => showError("Couldn't open WhatsApp"));
+  const handleWhatsApp = async () => {
+    const shared = await shareInvoice();
+    if (!shared) return;
+    Linking.openURL(whatsAppShareUrl(shared)).catch(() => showError("Couldn't open WhatsApp"));
   };
 
   const handlePrint = async () => {
@@ -157,8 +187,10 @@ export default function InvoiceDetailScreen() {
     
     setIsPrinting(true);
     try {
+      const shared = await shareInvoice();
+      if (!shared) return;
       // Generate HTML for the invoice
-      const html = generateInvoiceHTML(invoice);
+      const html = generateInvoiceHTML(shared);
       
       // Create PDF
       const { uri } = await Print.printToFileAsync({ 
@@ -215,6 +247,18 @@ export default function InvoiceDetailScreen() {
       </View>
     );
   }
+
+  const isSent = invoice.status === 'sent' || invoice.status === 'overdue';
+  const canMarkPaid = isSent || invoice.status === 'draft';
+  const paidOnline = Number(invoice.amount_paid ?? 0);
+  const otherActions: { action: InvoiceAction; label: string }[] = [
+    ...(isSent && !paidOnline ? [{ action: 'undo_share' as const, label: 'Move back to draft' }] : []),
+    ...(invoice.status === 'paid' && paidOnline < Number(invoice.total ?? 0)
+      ? [{ action: 'mark_unpaid' as const, label: 'Mark as not paid' }]
+      : []),
+    ...(invoice.status === 'cancelled' ? [{ action: 'reopen' as const, label: 'Reopen invoice' }] : []),
+    ...(canMarkPaid && !paidOnline ? [{ action: 'cancel' as const, label: 'Cancel invoice' }] : []),
+  ];
 
   const statusColor = getStatusColor(invoice.status, colors);
   const statusBgColor = getStatusBgColor(invoice.status, colors);
@@ -278,13 +322,14 @@ export default function InvoiceDetailScreen() {
           </Text>
         </Card>
 
-        <PayLinkCard invoice={invoice} />
+        <PayLinkCard invoice={invoice} onShare={shareInvoice} />
 
         {invoice.status !== 'cancelled' && (
           <Button
             title="Share on WhatsApp"
             onPress={handleWhatsApp}
             variant="outline"
+            disabled={status.isPending}
             style={styles.card}
             icon={<Icon name="share-outline" size={20} color={colors.accentFg} />}
           />
@@ -421,29 +466,62 @@ export default function InvoiceDetailScreen() {
             <Text style={[styles.notesText, { color: colors.textSecondary }]}>{invoice.notes}</Text>
           </Card>
         )}
+
+        {otherActions.map(({ action, label }) => (
+          <Button
+            key={action}
+            title={label}
+            variant="ghost"
+            disabled={status.isPending}
+            onPress={() => void changeStatus(action)}
+          />
+        ))}
       </ScrollView>
 
+      {notice && (
+        <View
+          style={[
+            styles.notice,
+            { backgroundColor: colors.surface, borderTopColor: colors.border },
+            !canMarkPaid && { paddingBottom: Math.max(insets.bottom, 8) },
+          ]}
+          accessibilityLiveRegion="polite"
+        >
+          <Text style={[styles.noticeText, { color: colors.text }]}>{notice.text}</Text>
+          {notice.undo && (
+            <Button
+              title="Undo"
+              variant="ghost"
+              size="sm"
+              disabled={status.isPending}
+              onPress={() => notice.undo && void changeStatus(notice.undo, false)}
+            />
+          )}
+        </View>
+      )}
+
       {/* Action Buttons */}
-      {invoice.status !== 'paid' && invoice.status !== 'cancelled' && (
+      {canMarkPaid && (
         <View style={[styles.footer, { borderTopColor: colors.border, paddingBottom: Math.max(insets.bottom, 16) }]}>
           {invoice.status === 'draft' && (
             <TouchableOpacity
               style={[styles.actionButton, { backgroundColor: colors.primary }]}
               onPress={handleSend}
+              accessibilityRole="button"
             >
               <Icon name="send" size={20} color="#FFFFFF" />
               <Text style={styles.actionButtonText}>Send</Text>
             </TouchableOpacity>
           )}
-          {(invoice.status === 'sent' || invoice.status === 'overdue') && (
-            <TouchableOpacity
-              style={[styles.actionButton, { backgroundColor: colors.success }]}
-              onPress={handleMarkAsPaid}
-            >
-              <Icon name="checkmark-circle" size={20} color="#FFFFFF" />
-              <Text style={styles.actionButtonText}>Mark as Paid</Text>
-            </TouchableOpacity>
-          )}
+          <TouchableOpacity
+            style={[styles.actionButton, { backgroundColor: colors.success }]}
+            onPress={handleMarkAsPaid}
+            disabled={status.isPending}
+            accessibilityRole="button"
+          >
+            <Icon name="checkmark-circle" size={20} color="#FFFFFF" />
+            <Text style={styles.actionButtonText}>Mark as Paid</Text>
+          </TouchableOpacity>
         </View>
       )}
     </View>
@@ -577,12 +655,27 @@ const styles = StyleSheet.create({
     fontSize: 16,
     lineHeight: 24,
   },
+  notice: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    borderTopWidth: 1,
+  },
+  noticeText: {
+    flex: 1,
+    fontSize: 15,
+  },
   footer: {
+    flexDirection: 'row',
+    gap: 12,
     paddingHorizontal: 16,
     paddingTop: 16,
     borderTopWidth: 1,
   },
   actionButton: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',

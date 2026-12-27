@@ -20,13 +20,14 @@ import { FormField, Input, TextArea, NumberInput, Select, DatePicker, Button, Se
 import { validateForm, hasErrors, getFieldError } from '@/utils/formHelpers';
 import { showError } from '@/utils/alerts';
 import { useKeyboardOffset } from '@/hooks/useKeyboardOffset';
-import { formatCurrency } from '@/utils/formatters';
+import { formatCurrency, toDateOnly } from '@/utils/formatters';
+import { parseISO } from 'date-fns';
 import { z } from 'zod';
 
 const invoiceSchema = z.object({
   client_id: z.string().min(1, 'Client is required'),
   issued_date: z.date({ error: 'Issue date is required' }),
-  due_date: z.date({ error: 'Due date is required' }),
+  due_date: z.date().nullable(),
   currency: z.string().min(1, 'Currency is required'),
 });
 
@@ -59,7 +60,7 @@ export default function EditInvoiceScreen() {
   const [formData, setFormData] = useState({
     client_id: '',
     issued_date: new Date(),
-    due_date: new Date(),
+    due_date: null as Date | null,
     currency: 'NGN',
     discount: 0,
     notes: '',
@@ -79,8 +80,8 @@ export default function EditInvoiceScreen() {
     if (invoice) {
       setFormData({
         client_id: invoice.client_id || '',
-        issued_date: invoice.issued_date ? new Date(invoice.issued_date) : new Date(),
-        due_date: invoice.due_date ? new Date(invoice.due_date) : new Date(),
+        issued_date: invoice.issued_date ? parseISO(invoice.issued_date) : new Date(),
+        due_date: invoice.due_date ? parseISO(invoice.due_date) : null,
         currency: invoice.currency || 'NGN',
         discount: invoice.discount ? parseFloat(invoice.discount) : 0,
         notes: invoice.notes || '',
@@ -100,7 +101,7 @@ export default function EditInvoiceScreen() {
     }
   }, [invoice]);
 
-  const handleChange = (field: string, value: string | number | Date) => {
+  const handleChange = (field: string, value: string | number | Date | null) => {
     setFormData((prev) => ({ ...prev, [field]: value }));
     if (errors[field]) {
       setErrors((prev) => {
@@ -189,8 +190,8 @@ export default function EditInvoiceScreen() {
 
       const apiData = {
         client_id: formData.client_id,
-        issued_date: formData.issued_date.toISOString(),
-        due_date: formData.due_date.toISOString(),
+        issued_date: toDateOnly(formData.issued_date),
+        due_date: formData.due_date ? toDateOnly(formData.due_date) : null,
         currency: formData.currency,
         discount: formData.discount,
         notes: formData.notes || undefined,
@@ -275,10 +276,12 @@ export default function EditInvoiceScreen() {
           />
         </FormField>
 
-        <FormField label="Due Date" required error={getFieldError(errors, 'due_date')}>
+        <FormField label="Due Date (optional)" error={getFieldError(errors, 'due_date')}>
           <DatePicker
-            value={formData.due_date}
+            value={formData.due_date ?? undefined}
             onChange={(value) => handleChange('due_date', value)}
+            onClear={() => handleChange('due_date', null)}
+            placeholder="No due date"
             mode="date"
             error={!!errors.due_date}
           />

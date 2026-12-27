@@ -19,6 +19,8 @@ interface DatePickerProps {
   mode?: 'date' | 'datetime';
   error?: boolean;
   placeholder?: string;
+  /** Shows a "Remove" button beside a chosen date, for optional dates. */
+  onClear?: () => void;
   /** AI-filled or "check this" styling (see fieldTone.ts). */
   tone?: FieldTone;
 }
@@ -26,6 +28,7 @@ interface DatePickerProps {
 export function DatePicker({
   value,
   onChange,
+  onClear,
   mode = 'date',
   error,
   placeholder = 'Select date',
@@ -83,6 +86,20 @@ export function DatePicker({
         </Text>
       </TouchableOpacity>
 
+      {value && onClear && (
+        <TouchableOpacity
+          onPress={() => {
+            setShow(false);
+            onClear();
+          }}
+          style={styles.doneButton}
+          accessibilityRole="button"
+          accessibilityLabel="Remove date"
+        >
+          <Text style={[styles.clearText, { color: colors.primaryText }]}>Remove date</Text>
+        </TouchableOpacity>
+      )}
+
       {show && (
         <DateTimePicker
           value={value || new Date()}
@@ -127,6 +144,10 @@ const styles = StyleSheet.create({
   },
   doneText: {
     fontSize: 16,
+    fontWeight: '600',
+  },
+  clearText: {
+    fontSize: 14,
     fontWeight: '600',
   },
   text: {

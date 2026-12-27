@@ -14,12 +14,60 @@ import { showError } from "@/utils/alerts";
 import { formatCurrency, formatDate } from "@/utils/formatters";
 
 /** Online payment state of an invoice: its pay link, when it was paid, or how to turn links on. */
-export function PayLinkCard({ invoice }: { invoice: InvoiceOut }) {
+export function PayLinkCard({
+  invoice,
+  onShare,
+}: {
+  invoice: InvoiceOut;
+  /** Marks a draft as Sent, which turns its link on; null when that failed. */
+  onShare: () => Promise<InvoiceOut | null>;
+}) {
   const { colors } = useTheme();
   const { data: payouts } = usePayouts();
   const [copied, setCopied] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(timer.current), []);
+
+  const copy = async (text: string) => {
+    try {
+      await Clipboard.setStringAsync(text);
+      setCopied(true);
+      clearTimeout(timer.current);
+      timer.current = setTimeout(() => setCopied(false), 2000);
+    } catch {
+      showError("Couldn't copy the link. Please try again.");
+    }
+  };
+
+  if (
+    invoice.status === "draft" &&
+    payouts?.available &&
+    payouts.status === "active" &&
+    invoice.currency === "NGN"
+  ) {
+    const shareAndCopy = async () => {
+      const shared = await onShare();
+      if (!shared) return;
+      if (shared.pay_url) await copy(shared.pay_url);
+      else showError("This invoice can't be paid online.");
+    };
+    return (
+      <Card style={styles.card}>
+        <Text style={[styles.title, { color: colors.fg }]} accessibilityRole="header">
+          Pay link
+        </Text>
+        <Text style={[styles.body, { color: colors.fgMuted }]}>
+          It works once you share this invoice. Copying it marks the invoice as Sent.
+        </Text>
+        <Button
+          title="Copy link"
+          onPress={shareAndCopy}
+          variant="outline"
+          icon={<Icon name="link" size={20} color={colors.accentFg} />}
+        />
+      </Card>
+    );
+  }
 
   if (invoice.status === "paid") {
     if (!invoice.paid_at) return null;
@@ -44,16 +92,6 @@ export function PayLinkCard({ invoice }: { invoice: InvoiceOut }) {
     const url = invoice.pay_url;
     const partPaid = invoice.payment_state === "part_paid";
     const money = (amount?: string) => formatCurrency(amount ?? "0", invoice.currency);
-    const copy = async () => {
-      try {
-        await Clipboard.setStringAsync(url);
-        setCopied(true);
-        clearTimeout(timer.current);
-        timer.current = setTimeout(() => setCopied(false), 2000);
-      } catch {
-        showError("Couldn't copy the link. Please try again.");
-      }
-    };
     return (
       <Card style={styles.card}>
         <Text style={[styles.title, { color: colors.fg }]} accessibilityRole="header">
@@ -74,7 +112,7 @@ export function PayLinkCard({ invoice }: { invoice: InvoiceOut }) {
         <View style={styles.actions}>
           <Button
             title={copied ? "Copied" : "Copy link"}
-            onPress={copy}
+            onPress={() => copy(url)}
             variant="outline"
             style={styles.action}
             icon={<Icon name={copied ? "checkmark" : "link"} size={20} color={colors.accentFg} />}

@@ -113,13 +113,16 @@ export default function DashboardScreen() {
 
   // Use accurate stats from API instead of calculating from limited list
   const stats = statsData?.stats;
-  const totalRevenue = stats ? parseFloat(stats.total_revenue) : 0;
+  const totalRevenue = stats ? parseFloat(stats.paid_amount) : 0;
   const collectedAmount = stats ? parseFloat(stats.paid_amount) : 0;
-  const pendingAmount = stats ? parseFloat(stats.pending_amount) : 0;
+  // Sent and overdue invoices; drafts and cancelled ones aren't owed
+  const owedAmount = stats ? parseFloat(stats.owed_amount ?? stats.pending_amount) : 0;
   const paidInvoices = stats?.paid_count || 0;
   const totalInvoices = stats?.total_count || 0;
+  const billedInvoices =
+    paidInvoices + (stats ? stats.pending_count + stats.overdue_count : 0);
   const collectionRate =
-    totalInvoices > 0 ? (paidInvoices / totalInvoices) * 100 : 0;
+    billedInvoices > 0 ? (paidInvoices / billedInvoices) * 100 : 0;
 
   // Client and product stats from dedicated endpoints
   const totalClients = clientStatsData?.stats?.total_count || 0;
@@ -440,7 +443,7 @@ export default function DashboardScreen() {
               Collection Rate
             </Text>
             <Badge
-              label={`${paidInvoices}/${totalInvoices} paid`}
+              label={`${paidInvoices}/${billedInvoices} paid`}
               variant="success"
               size="sm"
             />
@@ -476,7 +479,7 @@ export default function DashboardScreen() {
                 <Text
                   style={[styles.collectionStatValue, { color: colors.errorText }]}
                 >
-                  {formatCurrency(pendingAmount)}
+                  {formatCurrency(owedAmount)}
                 </Text>
                 <Text
                   style={[
@@ -484,7 +487,7 @@ export default function DashboardScreen() {
                     { color: colors.textSecondary },
                   ]}
                 >
-                  Pending
+                  Owed to you
                 </Text>
               </View>
             </View>

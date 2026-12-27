@@ -6,6 +6,7 @@ import {
 } from "@tanstack/react-query";
 import { invoicesApi } from "@/services/api/invoices";
 import {
+  InvoiceAction,
   InvoiceCreate,
   InvoiceUpdate,
   InvoiceListParams,
@@ -94,6 +95,21 @@ export function useUpdateInvoice() {
   });
 }
 
+/** Status changes made by what the user did: share, mark as paid, cancel, and their undo. */
+export function useInvoiceStatus(id: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (action: InvoiceAction) => invoicesApi.changeStatus(id, action),
+    onSuccess: (invoice) => {
+      queryClient.setQueryData(INVOICE_KEYS.detail(id), invoice);
+    },
+    onSettled: () => {
+      queryClient.invalidateQueries({ queryKey: INVOICE_KEYS.all });
+      queryClient.invalidateQueries({ queryKey: PRODUCT_KEYS.all }); // stock follows the status
+    },
+  });
+}
+
 export function useDeleteInvoice() {
   const queryClient = useQueryClient();
   return useMutation({
@@ -111,6 +127,7 @@ export function useSendInvoiceEmail() {
       invoicesApi.sendEmail(id, email || ""),
     onSuccess: (_, variables) => {
       queryClient.invalidateQueries({ queryKey: INVOICE_KEYS.all });
+      queryClient.invalidateQueries({ queryKey: PRODUCT_KEYS.all });
       queryClient.invalidateQueries({
         queryKey: INVOICE_KEYS.detail(variables.id),
       });

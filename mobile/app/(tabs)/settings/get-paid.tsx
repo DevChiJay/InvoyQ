@@ -321,6 +321,7 @@ function ConnectForm({ onDone, onCancel }: { onDone: () => void; onCancel?: () =
               onValueChange={(on) => setConfirmedFor(on ? key : null)}
               trackColor={{ true: colors.accent, false: colors.lineStrong }}
               accessibilityLabel="Yes, this is my account"
+              style={styles.switch}
             />
           </View>
         </View>
@@ -363,6 +364,8 @@ function Fees({ status }: { status: PayoutStatus }) {
 }
 
 const styles = StyleSheet.create({
+  // iOS switches default to the top of the row
+  switch: { alignSelf: "center" },
   container: { flex: 1 },
   content: { padding: space["4"], gap: space["4"] },
   loading: { marginTop: space["10"] },
