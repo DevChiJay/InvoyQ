@@ -145,6 +145,9 @@ export interface Invoice {
   updated_at: string; // ISO datetime
 }
 
+/** What the user did to an invoice's status (POST /v1/invoices/{id}/status). */
+export type InvoiceAction = "share" | "undo_share" | "mark_paid" | "mark_unpaid" | "cancel" | "reopen";
+
 export type PaymentState = "unpaid" | "part_paid" | "paid";
 
 export type PayoutState = "not_set_up" | "pending" | "active" | "needs_fixing";
@@ -254,7 +257,7 @@ export interface InvoiceCreate {
   number?: string;
   status?: string;
   issued_date?: string;
-  due_date?: string;
+  due_date?: string | null; // null = no due date
   currency?: string;
   discount?: string; // Decimal as string (percentage 0-100)
   subtotal?: string; // Decimal as string
@@ -271,7 +274,7 @@ export interface InvoiceUpdate {
   number?: string;
   status?: string;
   issued_date?: string;
-  due_date?: string;
+  due_date?: string | null; // null = no due date
   currency?: string;
   discount?: string; // Decimal as string (percentage 0-100)
   subtotal?: string; // Decimal as string
@@ -314,6 +317,8 @@ export interface InvoiceStats {
   total_revenue: string; // Decimal as string
   paid_amount: string; // Decimal as string
   pending_amount: string; // Decimal as string
+  owed_amount: string; // Decimal as string: still to come on sent and overdue invoices
+  owed_count: number;
   draft_amount: string; // Decimal as string
   overdue_amount: string; // Decimal as string
   cancelled_amount: string; // Decimal as string

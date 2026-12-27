@@ -17,6 +17,7 @@ const EMPTY_STATS = {
   totalClients: 0,
   totalInvoices: 0,
   totalRevenue: 0,
+  owedAmount: 0,
   overdueInvoices: 0,
   paidInvoices: 0,
   unpaidInvoices: 0,

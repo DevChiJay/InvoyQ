@@ -93,7 +93,7 @@ export function StatsCards({ stats, isLoading }: StatsCardsProps) {
     {
       label: "Revenue",
       value: money(stats.totalRevenue),
-      hint: "From paid invoices",
+      hint: `From paid invoices · ${money(stats.owedAmount)} owed to you`,
       href: "/dashboard/invoices",
       icon: Wallet,
       fill: "accent",
@@ -109,7 +109,7 @@ export function StatsCards({ stats, isLoading }: StatsCardsProps) {
     {
       label: "Overdue",
       value: stats.overdueInvoices,
-      hint: stats.overdueInvoices ? "Need a reminder" : "Nothing overdue",
+      hint: stats.overdueInvoices ? "Past their due date" : "Nothing overdue",
       href: "/dashboard/invoices",
       icon: AlertCircle,
       tone: stats.overdueInvoices ? "danger" : "default",

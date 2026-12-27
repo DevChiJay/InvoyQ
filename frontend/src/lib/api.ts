@@ -10,6 +10,7 @@ import type {
   Invoice,
   InvoiceCreate,
   InvoiceUpdate,
+  InvoiceAction,
   InvoiceListParams,
   InvoiceListResponse,
   InvoiceStatsResponse,
@@ -301,6 +302,9 @@ export const invoicesAPI = {
 
   delete: (id: string) => api.delete(`/v1/invoices/${id}`),
 
+  changeStatus: (id: string, action: InvoiceAction) =>
+    api.post<Invoice>(`/v1/invoices/${id}/status`, { action }),
+
   sendEmail: (id: string, email?: string) =>
     api.post<{ message: string }>(`/v1/invoices/${id}/send`, { email }),
 
@@ -368,13 +372,6 @@ export const paymentsAPI = {
 
   getUpdateCardLink: () =>
     api.get<{ url: string }>("/v1/payments/subscription/update-card"),
-
-  sendReminder: (invoice_id: string) =>
-    api.post<{ status: string; invoice_id: string }>(
-      "/v1/send-reminder",
-      null,
-      { params: { invoice_id } },
-    ),
 };
 
 /** Settings › Get paid, and the dashboard's "Payment received" notices. */

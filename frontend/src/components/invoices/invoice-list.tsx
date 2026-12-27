@@ -70,6 +70,7 @@ const STATUS_FILTERS = [
   { value: "sent", label: "Sent" },
   { value: "paid", label: "Paid" },
   { value: "overdue", label: "Overdue" },
+  { value: "cancelled", label: "Cancelled" },
 ];
 
 export function InvoiceList({

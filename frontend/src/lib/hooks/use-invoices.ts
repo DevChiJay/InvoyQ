@@ -6,6 +6,8 @@ import {
 } from "@tanstack/react-query";
 import { invoicesAPI } from "@/lib/api";
 import type {
+  Invoice,
+  InvoiceAction,
   InvoiceCreate,
   InvoiceUpdate,
   InvoiceListParams,
@@ -113,6 +115,66 @@ export const useUpdateInvoice = (id: string) => {
   });
 };
 
+const STATUS_ACTIONS: Record<InvoiceAction, { done: string; undo: InvoiceAction }> = {
+  share: { done: "Marked as Sent", undo: "undo_share" },
+  undo_share: { done: "Moved back to Draft. Its pay link is off.", undo: "share" },
+  mark_paid: { done: "Marked as Paid", undo: "mark_unpaid" },
+  mark_unpaid: { done: "No longer marked as Paid", undo: "mark_paid" },
+  cancel: { done: "Invoice cancelled", undo: "reopen" },
+  reopen: { done: "Invoice reopened", undo: "cancel" },
+};
+
+const refreshInvoices = (queryClient: ReturnType<typeof useQueryClient>) => {
+  for (const key of ["invoices", "dashboard-stats", "recent-invoices"]) {
+    void queryClient.invalidateQueries({ queryKey: [key] });
+  }
+};
+
+/** Status changes for one invoice. Each says what happened and offers Undo. */
+export const useInvoiceStatus = (id: string) => {
+  const queryClient = useQueryClient();
+  const mutation = useMutation({
+    mutationFn: async (action: InvoiceAction) => (await invoicesAPI.changeStatus(id, action)).data,
+    onSuccess: (invoice) => {
+      queryClient.setQueryData(["invoices", id], invoice);
+      refreshInvoices(queryClient);
+    },
+  });
+
+  const announce = (action: InvoiceAction, description?: string, offerUndo = true) => {
+    const { done, undo } = STATUS_ACTIONS[action];
+    toast.success(done, {
+      id: `invoice-status-${id}`, // replaces the last one, so an old Undo never lingers
+      description,
+      duration: offerUndo ? 10_000 : 4_000,
+      action: offerUndo ? { label: "Undo", onClick: () => void change(undo, false) } : undefined,
+    });
+  };
+
+  /** The changed invoice, or null after showing why it couldn't change. */
+  const change = async (action: InvoiceAction, offerUndo = true): Promise<Invoice | null> => {
+    try {
+      const invoice = await mutation.mutateAsync(action);
+      announce(action, undefined, offerUndo);
+      return invoice;
+    } catch (error) {
+      const err = error as { response?: { data?: { detail?: unknown } } };
+      toast.error(formatErrorMessage(err.response?.data?.detail, "That didn't work. Please try again."));
+      refreshInvoices(queryClient); // it may have changed elsewhere
+      return null;
+    }
+  };
+
+  /**
+   * Call before an invoice leaves the user's hands (link, WhatsApp, PDF, print). A draft becomes Sent,
+   * which turns its pay link on; anything else comes back unchanged.
+   */
+  const share = async (invoice: Invoice): Promise<Invoice | null> =>
+    invoice.status === "draft" ? change("share") : invoice;
+
+  return { change, share, announce, isPending: mutation.isPending };
+};
+
 export const useDeleteInvoice = () => {
   const queryClient = useQueryClient();
 
@@ -141,17 +203,7 @@ export const useSendInvoiceEmail = () => {
   return useMutation({
     mutationFn: ({ id, email }: { id: string; email?: string }) =>
       invoicesAPI.sendEmail(id, email),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["invoices"] });
-      toast.success("Invoice sent successfully");
-    },
-    onError: (error: unknown) => {
-      const err = error as { response?: { data?: { detail?: unknown } } };
-      const message = formatErrorMessage(
-        err.response?.data?.detail,
-        "Failed to send invoice",
-      );
-      toast.error(message);
-    },
+    // The page shows the result
+    onSettled: () => refreshInvoices(queryClient),
   });
 };

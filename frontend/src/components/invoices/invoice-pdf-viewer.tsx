@@ -33,11 +33,14 @@ interface InvoicePDFViewerProps {
   invoice: Invoice;
   client?: Client;
   previewRef: React.RefObject<HTMLDivElement | null>;
+  /** Marks a draft as Sent before a file with its pay link leaves; null when that failed. */
+  onShare: () => Promise<Invoice | null>;
 }
 
 export function InvoicePDFViewer({
   invoice,
   previewRef,
+  onShare,
 }: InvoicePDFViewerProps) {
   const [isGenerating, setIsGenerating] = useState(false);
   const [isSavingImage, setIsSavingImage] = useState(false);
@@ -56,6 +59,11 @@ export function InvoicePDFViewer({
     const loadingToast = toast.loading("Capturing invoice image...");
 
     try {
+      const shared = await onShare();
+      if (!shared) {
+        toast.dismiss(loadingToast);
+        return;
+      }
       // Ensure the DOM is fully painted
       await new Promise((resolve) => setTimeout(resolve, 100));
 
@@ -99,6 +107,11 @@ export function InvoicePDFViewer({
     const loadingToast = toast.loading("Generating PDF...");
 
     try {
+      const shared = await onShare();
+      if (!shared) {
+        toast.dismiss(loadingToast);
+        return;
+      }
       // Wait to ensure the node is fully painted
       await new Promise((resolve) => setTimeout(resolve, 100));
 
@@ -165,7 +178,7 @@ export function InvoicePDFViewer({
         heightLeft -= pdfHeight;
         position -= pdfHeight;
       }
-      addPayLink(pdf, previewRef.current, invoice.pay_url);
+      addPayLink(pdf, previewRef.current, shared.pay_url);
 
       const safeNumber = invoice.number ?? "unknown";
       const filename = `invoice-${safeNumber.replace(/[^a-zA-Z0-9-]/g, "_")}.pdf`;
@@ -196,6 +209,11 @@ export function InvoicePDFViewer({
     const loadingToast = toast.loading("Preparing invoice for printing...");
 
     try {
+      const shared = await onShare();
+      if (!shared) {
+        toast.dismiss(loadingToast);
+        return;
+      }
       // Wait to ensure the node is fully painted
       await new Promise((resolve) => setTimeout(resolve, 100));
 
@@ -262,7 +280,7 @@ export function InvoicePDFViewer({
         heightLeft -= pdfHeight;
         position -= pdfHeight;
       }
-      addPayLink(pdf, previewRef.current, invoice.pay_url);
+      addPayLink(pdf, previewRef.current, shared.pay_url);
 
       // Create a blob URL and open in new window for printing
       const pdfBlob = pdf.output("blob");

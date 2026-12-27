@@ -113,13 +113,3 @@ export function useUpdateCardLink() {
     mutationFn: async () => (await paymentsAPI.getUpdateCardLink()).data.url,
   });
 }
-
-// Send invoice reminder
-export function useSendReminder() {
-  return useMutation<{ status: string; invoice_id: string }, Error, string>({
-    mutationFn: async (invoiceId) => {
-      const response = await paymentsAPI.sendReminder(invoiceId);
-      return response.data;
-    },
-  });
-}
