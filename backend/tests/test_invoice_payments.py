@@ -452,8 +452,8 @@ async def test_link_only_for_payable_ngn_invoices_of_connected_vendors(app_clien
     good = await detail(app_client, await make_invoice(user))
     assert good["pay_url"].startswith("https://web.test/pay/") and good["pay_qr"].startswith("data:image/png;base64,")
     assert good["payment_state"] == "unpaid" and Decimal(good["balance_due"]) == 50000
-    assert (await detail(app_client, await make_invoice(user, status="draft")))["pay_url"]
-    for bad in ({"status": "paid"}, {"status": "cancelled"}, {"currency": "USD"}, {"total": "0"}, {"total": "50"}):
+    assert (await detail(app_client, await make_invoice(user, status="overdue")))["pay_url"]
+    for bad in ({"status": "draft"}, {"status": "paid"}, {"status": "cancelled"}, {"currency": "USD"}, {"total": "0"}, {"total": "50"}):
         assert (await detail(app_client, await make_invoice(user, **bad)))["pay_url"] is None, bad
     await db.payout_accounts.update_one({"user_id": user.id}, {"$set": {"active": False}})
     assert (await detail(app_client, await make_invoice(user)))["pay_url"] is None
@@ -617,7 +617,7 @@ async def test_status_is_bound_to_the_invoice(app_client, open_checkout, make_in
 
 
 async def test_part_paid_when_the_total_grew(app_client, db, open_checkout, paystack):
-    _, invoice_id, token = await open_checkout(status="draft")
+    _, invoice_id, token = await open_checkout()
     await app_client.put(f"/v1/invoices/{invoice_id}", json={"total": "80000.00"})
     await send_webhook(app_client, paystack.succeed())
     body = await detail(app_client, invoice_id)

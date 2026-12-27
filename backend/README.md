@@ -13,7 +13,6 @@ AI-powered invoice and client management system backend built with FastAPI, Moto
 - **PDF Generation**: Generate professional invoice PDFs
 - **Payment Integration**: Paystack subscription management ($20/month or ₦15,000/month)
 - **Pro Features**: Subscription-based premium features
-- **Reminders**: Send invoice payment reminders
 - **Period Filters**: Week/month/year filtering for expenses and analytics
 
 ## 📋 Prerequisites
@@ -173,6 +172,7 @@ SMTP_FROM=noreply@invoiq.com
 | GET | `/v1/invoices/{id}` | Get invoice details | Yes |
 | PUT | `/v1/invoices/{id}` | Update invoice | Yes |
 | DELETE | `/v1/invoices/{id}` | Delete invoice | Yes |
+| POST | `/v1/invoices/{id}/status` | Change status by action: `share`, `undo_share`, `mark_paid`, `mark_unpaid`, `cancel`, `reopen` | Yes |
 
 ### Product Catalog
 
@@ -349,7 +349,7 @@ invoice payments.
 
 | Method | Endpoint | Description | Auth Required |
 |--------|----------|-------------|---------------|
-| POST | `/v1/send-reminder` | Send invoice reminder | Yes |
+| POST | `/v1/send-reminder` | Not available yet: always 501, nothing is sent | Yes |
 
 ## 🗃️ Database Models
 

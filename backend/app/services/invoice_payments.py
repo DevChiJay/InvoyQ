@@ -31,7 +31,8 @@ from pymongo import ReturnDocument
 from app.core.config import settings
 from app.repositories.invoice_repository import InvoiceRepository
 from app.repositories.user_repository import UserInDB, UserRepository
-from app.schemas.invoice_mongo import UNPAID_STATUSES, InvoiceInDB
+from app.schemas.invoice_mongo import OWED_STATUSES, InvoiceInDB
+from app.services.invoice_status import InvoiceStatusService
 from app.services.email import email_service
 from app.services.paystack import PaystackClient, PaystackError
 from app.services.payouts import active_payout_account
@@ -69,7 +70,7 @@ def balance_kobo(invoice: InvoiceInDB) -> int:
 
 def is_payable(invoice: InvoiceInDB) -> bool:
     return (
-        invoice.status in UNPAID_STATUSES
+        invoice.status in OWED_STATUSES
         and invoice.currency.upper() == CURRENCY
         and balance_kobo(invoice) >= MIN_KOBO
     )
@@ -228,6 +229,7 @@ class InvoicePaymentService:
 
         paid_at = parse_paystack_datetime(data.get("paid_at") or data.get("paidAt")) or datetime.utcnow()
         extra = await self._apply(payment, paid_at)
+        await InvoiceStatusService(self.db).sync_stock(payment["invoice_id"])
         claimed = await self.db.invoice_payments.find_one_and_update(
             {"reference": reference, "status": {"$ne": SUCCESS}},
             {"$set": {"status": SUCCESS, "paid_at": paid_at, "paystack_id": data.get("id"), **extra}},
@@ -298,6 +300,8 @@ class InvoicePaymentService:
                         ],
                         "default": "$status",
                     }},
+                    # Taken back to draft while the customer was paying: it is sent after all
+                    "sent_at": {"$cond": [{"$eq": ["$status", "draft"]}, now, "$sent_at"]},
                     "paid_at": {"$cond": ["$_full", {"$ifNull": ["$paid_at", paid_at]}, None]},
                 }},
                 {"$unset": ["_total", "_full"]},
