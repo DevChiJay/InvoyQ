@@ -30,8 +30,12 @@ jobs:
             [ -s "$HOME/.nvm/nvm.sh" ] && . "$HOME/.nvm/nvm.sh"
 
             cd "${{ secrets.REMOTE_APP_DIR }}"
-            git fetch origin main --prune
-            git reset --hard origin/main
+            # Both deploys share this checkout and often start together: take turns with git
+            (
+              flock -w 120 9
+              git fetch origin main --prune
+              git reset --hard origin/main
+            ) 9>/tmp/invoyq-deploy.lock
 
             cd frontend
             npm ci
